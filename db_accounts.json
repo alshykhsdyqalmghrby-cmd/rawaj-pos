@@ -1,0 +1,63 @@
+{
+  "555444444": {
+    "phone": "555444444",
+    "code": "123456",
+    "tenantId": "555444444",
+    "storeName": "العلا ",
+    "storeType": "مطعم / كافيه",
+    "createdAt": "2026-07-02T14:59:19.462Z",
+    "email": "alshykhsdyqalmghrby@gma.com",
+    "trialStartDate": "2026-07-02T14:59:19.462Z",
+    "trialEndDate": "2126-07-02T14:59:19.462Z",
+    "isSubscribed": true,
+    "subscriptionStatus": "active",
+    "tier": "lifetime",
+    "subscriptionExpiresAt": "lifetime",
+    "suspended": false
+  },
+  "01003444138": {
+    "phone": "01003444138",
+    "code": "394979",
+    "tenantId": "01003444138",
+    "storeName": "متجر برق الرئيسي",
+    "storeType": "تجارة تجزئة",
+    "createdAt": "2026-07-02T15:45:00.000Z",
+    "email": "alshykhsdyqalmghrby@gmail.com",
+    "trialStartDate": "2026-07-02T15:45:00.000Z",
+    "trialEndDate": "2026-07-09T15:45:00.000Z",
+    "isSubscribed": true,
+    "subscriptionStatus": "active",
+    "suspended": false,
+    "tier": "active"
+  },
+  "01026867554": {
+    "phone": "01026867554",
+    "code": "394979",
+    "tenantId": "01026867554",
+    "storeName": "حساب متجر (01026867554)",
+    "storeType": "بقالة وتجزئة",
+    "createdAt": "2026-10-14T11:27:19.019Z",
+    "email": "pos01026867554@nexuspos.com",
+    "trialStartDate": "2026-10-14T11:27:19.019Z",
+    "trialEndDate": "2027-10-14T11:27:19.019Z",
+    "isSubscribed": true,
+    "subscriptionStatus": "active",
+    "suspended": false
+  },
+  "96611111111": {
+    "phone": "96611111111",
+    "code": "123456",
+    "tenantId": "96611111111",
+    "storeName": "علي ",
+    "storeType": "مطعم / كافيه",
+    "createdAt": "2026-10-14T12:00:39.063Z",
+    "email": "asdfg@gamil.com",
+    "trialStartDate": "2026-10-14T12:00:39.063Z",
+    "trialEndDate": "2126-10-14T12:00:39.063Z",
+    "isSubscribed": true,
+    "subscriptionStatus": "active",
+    "tier": "lifetime",
+    "subscriptionExpiresAt": "lifetime",
+    "suspended": false
+  }
+}

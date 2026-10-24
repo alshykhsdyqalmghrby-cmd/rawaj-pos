@@ -1,0 +1,275 @@
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Tajawal:wght@400;500;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Tajawal", "Cairo", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+  
+  --color-brand-primary: #0da19c; /* Clean Turquoise */
+  --color-brand-secondary: #10b981; /* Light Green */
+  --color-brand-orange: #f97316; /* Vibrant Warm Orange */
+  --color-brand-gold: #ffb300;
+  --color-brand-emerald: #22c55e;
+  --color-brand-coral: #ef4444;
+  --color-bg-deep: #ebfcf9; /* Very soft greenish background - NO BLACK! */
+  --color-bg-void: #f0fdfa; /* Soft turquoise white background */
+  --color-bg-card: #ffffff; /* Pure White Card */
+  --color-bg-card-hover: #e0fcf6; /* Very soft turquoise tint for hover */
+  --color-bg-float: #ffffff;
+  --color-bg-input: #f0fdfa;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-bg-deep);
+    color: #0f172a; /* Deep Charcoal / Solid Slate for perfect crystal-clear contrast */
+    font-family: var(--font-sans);
+    overflow: hidden;
+    height: 100dvh;
+    direction: rtl;
+  }
+
+  /* Natural high contrast headings & text elements */
+  h1, h2, h3, h4, h5, h6 {
+    color: #090d16;
+  }
+
+  p, span, label, select, option, td, th {
+    color: #0f172a;
+  }
+
+  /* Solid accent action buttons & badges guarantee pure white text */
+  .bg-teal-500, .bg-teal-600, .bg-teal-700, 
+  .bg-emerald-500, .bg-emerald-600, .bg-emerald-700, 
+  .bg-red-500, .bg-red-600, 
+  .bg-orange-500, .bg-orange-600, 
+  .bg-brand-primary, .bg-brand-secondary, .bg-brand-coral, 
+  .btn-accent, .btn-solid-accent {
+    color: #ffffff !important;
+  }
+  
+  .bg-teal-500 *, .bg-teal-600 *, .bg-teal-700 *, 
+  .bg-emerald-500 *, .bg-emerald-600 *, .bg-emerald-700 *, 
+  .bg-red-500 *, .bg-red-600 *, 
+  .bg-orange-500 *, .bg-orange-600 *, 
+  .bg-brand-primary *, .bg-brand-secondary *, .bg-brand-coral *, 
+  .btn-accent *, .btn-solid-accent * {
+    color: #ffffff !important;
+  }
+
+  /* Do NOT force white text inside normal light card buttons */
+  button:not(.bg-teal-500):not(.bg-teal-600):not(.bg-teal-700):not(.bg-emerald-500):not(.bg-emerald-600):not(.bg-emerald-700):not(.bg-brand-primary):not(.bg-brand-secondary):not(.bg-red-500):not(.bg-brand-coral):not(.bg-orange-500):not(.bg-orange-600) span,
+  button:not(.bg-teal-500):not(.bg-teal-600):not(.bg-teal-700):not(.bg-emerald-500):not(.bg-emerald-600):not(.bg-emerald-700):not(.bg-brand-primary):not(.bg-brand-secondary):not(.bg-red-500):not(.bg-brand-coral):not(.bg-orange-500):not(.bg-orange-600) div,
+  button:not(.bg-teal-500):not(.bg-teal-600):not(.bg-teal-700):not(.bg-emerald-500):not(.bg-emerald-600):not(.bg-emerald-700):not(.bg-brand-primary):not(.bg-brand-secondary):not(.bg-red-500):not(.bg-brand-coral):not(.bg-orange-500):not(.bg-orange-600) p,
+  button:not(.bg-teal-500):not(.bg-teal-600):not(.bg-teal-700):not(.bg-emerald-500):not(.bg-emerald-600):not(.bg-emerald-700):not(.bg-brand-primary):not(.bg-brand-secondary):not(.bg-red-500):not(.bg-brand-coral):not(.bg-orange-500):not(.bg-orange-600) svg {
+    color: inherit;
+  }
+
+  /* Redefine borders & background overrides cleanly */
+  .bg-neutral-950, .bg-neutral-900, .bg-neutral-850, .bg-neutral-800, .bg-neutral-750 {
+    background-color: #ffffff;
+    border-color: #e2e8f0;
+  }
+
+  .border-neutral-900, .border-neutral-850, .border-neutral-800, .border-neutral-750 {
+    border-color: #e2e8f0;
+  }
+
+  /* Inputs container override */
+  input, select, textarea {
+    background-color: #ffffff;
+    border-color: #cbd5e1;
+    color: #090d16 !important;
+  }
+}
+
+/* Custom Webkit scrollbar formatting for polished display */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 212, 255, 0.16);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #00d4ff;
+}
+
+/* Custom class for screen hidden but print visible */
+.print-only-target-container {
+  display: none !important;
+}
+
+/* Print optimizations for thermal receipts */
+@media print {
+  @page {
+    margin: 0;
+    size: auto;
+  }
+
+  .no-print,
+  .no-print * {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  .print-only-target-container {
+    display: block !important;
+    visibility: visible !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    height: auto !important;
+    min-height: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    direction: rtl !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Reset all containers so modals and scroll areas never clip or hide receipt */
+  body > * {
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  .fixed.inset-0,
+  div[class*="overflow-y-auto"],
+  div[class*="overflow-hidden"] {
+    position: static !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  /* Format thermal receipt */
+  #receipt-print-target {
+    display: block !important;
+    visibility: visible !important;
+    position: relative !important;
+    width: 100% !important;
+    max-width: 80mm !important; /* Standard POS thermal papers (58mm - 80mm) */
+    margin: 0 auto !important;
+    padding: 4mm 2mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    page-break-inside: avoid !important;
+  }
+
+  #receipt-print-target span,
+  #receipt-print-target p,
+  #receipt-print-target h1,
+  #receipt-print-target h2,
+  #receipt-print-target h3,
+  #receipt-print-target td,
+  #receipt-print-target th,
+  #receipt-print-target div {
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    background-color: transparent !important;
+  }
+
+  /* Ensure totals box is never clipped and is prominently displayed */
+  #receipt-print-target .receipt-totals-box,
+  #receipt-print-target .receipt-grand-total {
+    border-color: #000000 !important;
+    color: #000000 !important;
+    font-weight: 900 !important;
+    visibility: visible !important;
+    page-break-inside: avoid !important;
+  }
+
+  #receipt-print-target img {
+    display: block !important;
+    visibility: visible !important;
+    margin: 0 auto !important;
+  }
+}
+
+/* Custom Turquoise / Light Blue Sidebar styling to override all global styles */
+aside.custom-dark-sidebar,
+.custom-dark-sidebar,
+.custom-dark-sidebar * {
+  color: #ffffff !important;
+}
+
+.custom-dark-sidebar span, 
+.custom-dark-sidebar div, 
+.custom-dark-sidebar h1, 
+.custom-dark-sidebar h2, 
+.custom-dark-sidebar h3, 
+.custom-dark-sidebar h4,
+.custom-dark-sidebar p, 
+.custom-dark-sidebar svg {
+  color: #ffffff !important;
+}
+
+/* Inactive sidebar buttons text/icon opacity */
+.custom-dark-sidebar button:not(.active-sidebar-item) {
+  color: rgba(255, 255, 255, 0.7) !important;
+}
+.custom-dark-sidebar button:not(.active-sidebar-item) span,
+.custom-dark-sidebar button:not(.active-sidebar-item) svg {
+  color: rgba(255, 255, 255, 0.7) !important;
+}
+
+.custom-dark-sidebar button:not(.active-sidebar-item):hover {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+}
+.custom-dark-sidebar button:not(.active-sidebar-item):hover span,
+.custom-dark-sidebar button:not(.active-sidebar-item):hover svg {
+  color: #ffffff !important;
+}
+
+/* Active sidebar button layout overrides */
+.custom-dark-sidebar button.active-sidebar-item {
+  background: rgba(255, 255, 255, 0.22) !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05) !important;
+}
+.custom-dark-sidebar button.active-sidebar-item span,
+.custom-dark-sidebar button.active-sidebar-item svg {
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+/* Explicit red shade styling for logout button */
+.custom-dark-sidebar button.sidebar-logout-btn {
+  background-color: rgba(239, 68, 68, 0.25) !important;
+  border-color: rgba(239, 68, 68, 0.5) !important;
+  color: #fca5a5 !important;
+}
+.custom-dark-sidebar button.sidebar-logout-btn:hover {
+  background-color: rgba(239, 68, 68, 0.35) !important;
+  border-color: rgba(239, 68, 68, 0.7) !important;
+  color: #fecaca !important;
+}
+.custom-dark-sidebar button.sidebar-logout-btn span,
+.custom-dark-sidebar button.sidebar-logout-btn svg {
+  color: inherit !important;
+}
+

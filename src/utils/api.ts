@@ -1,0 +1,116 @@
+import { safeStorage } from "./storage";
+
+/**
+ * Utility to determine the base API URL dynamically and perform robust fetches.
+ * Helps the Capacitor mobile app connect to the cloud server instead of trying to reach localhost.
+ */
+const BACKENDS = [
+  "https://ais-pre-a7ua22fp53cmur4aqmqyr4-674437895735.europe-west2.run.app",
+  "https://ais-dev-a7ua22fp53cmur4aqmqyr4-674437895735.europe-west2.run.app"
+];
+
+export const isHybridApp = (): boolean => {
+  if (typeof window === "undefined") return false;
+
+  // If Capacitor is explicitly defined on the window object, it is definitely a hybrid app!
+  if ((window as any).Capacitor) {
+    return true;
+  }
+
+  const origin = window.location.origin;
+  const hostname = window.location.hostname;
+  const port = window.location.port;
+  
+  if (origin.startsWith("capacitor://") || origin.startsWith("file://")) {
+    return true;
+  }
+
+  // If we are in the official cloud previews, we are NOT a hybrid app
+  if (hostname.includes("europe-west2.run.app") || hostname.includes("google.com")) {
+    return false;
+  }
+  
+  // If we are developing locally on a PC (e.g. localhost:3000 or localhost:5173), we are NOT a hybrid app
+  if (hostname === "localhost" && (port === "3000" || port === "5173")) {
+    return false;
+  }
+  
+  // In all other cases (e.g. Android APK which is localhost with no port, or capacitor://, or file://), we are hybrid/mobile!
+  return true;
+};
+
+export const getBaseApiUrl = (): string => {
+  if (typeof window === "undefined") return "";
+  
+  // If we have a saved working backend, use it
+  const saved = safeStorage.getItem("nx_working_backend");
+  if (saved) return saved;
+
+  if (isHybridApp()) {
+    return BACKENDS[0];
+  }
+  return "";
+};
+
+/**
+ * A robust fetch wrapper that handles fallback between multiple backend servers
+ * (dev server vs. preview/shared server) if one of them is offline or unreachable.
+ */
+export const robustFetch = async (path: string, options: RequestInit = {}): Promise<Response> => {
+  // If not hybrid, try standard relative fetch first
+  if (!isHybridApp()) {
+    try {
+      const response = await fetch(path, options);
+      const contentType = response.headers.get("content-type") || "";
+      // If we got a successful response or any status code except 404 (which means the endpoint actually exists),
+      // and it is NOT an HTML page (which means it is a valid API response, e.g. JSON), return it
+      if (response.status !== 404 && !contentType.includes("text/html")) {
+        return response;
+      }
+      console.warn(`Relative fetch to ${path} returned ${response.status} with content-type "${contentType}". Falling back to absolute URL routing...`);
+    } catch (err) {
+      console.warn(`Relative fetch to ${path} failed. Falling back to absolute URL routing...`, err);
+    }
+  }
+
+  // Get list of backends to try
+  const savedBackend = safeStorage.getItem("nx_working_backend");
+  const urlsToTry = savedBackend 
+    ? [savedBackend, ...BACKENDS.filter(b => b !== savedBackend)]
+    : BACKENDS;
+
+  let lastError: any = null;
+
+  for (const baseUrl of urlsToTry) {
+    const fullUrl = `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
+    try {
+      console.log(`Trying fetch: ${fullUrl}`);
+      const response = await fetch(fullUrl, options);
+      const contentType = response.headers.get("content-type") || "";
+      
+      // If the response is not a 404 and is not HTML, we found a backend that actually implements this endpoint!
+      if (response.status !== 404 && !contentType.includes("text/html")) {
+        safeStorage.setItem("nx_working_backend", baseUrl);
+        return response;
+      } else {
+        console.warn(`Backend ${baseUrl} returned ${response.status} with content-type "${contentType}" for ${path}. Trying next backend...`);
+        lastError = new Error(`Returned ${response.status} with "${contentType}" from ${baseUrl}`);
+      }
+    } catch (err) {
+      console.warn(`Failed to connect to backend ${baseUrl}:`, err);
+      lastError = err;
+    }
+  }
+
+  // If all failed, throw a detailed, clear network error with attempted URLs
+  const attemptedUrls = urlsToTry.map(baseUrl => `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`).join(", ");
+  const customErrorMsg = typeof window !== "undefined" && window.navigator.onLine === false
+    ? (navigator.language?.startsWith("ar") || true 
+        ? "⚠️ لا يوجد اتصال بالإنترنت! يرجى التأكد من تشغيل الواي فاي أو بيانات الهاتف والمحاولة مجدداً." 
+        : "⚠️ No internet connection! Please check your Wi-Fi or mobile data and try again.")
+    : (navigator.language?.startsWith("ar") || true
+        ? `⚠️ فشل الاتصال بالخادم السحابي! يرجى التأكد من اتصال الهاتف بالإنترنت. العناوين التي تم تجربة الاتصال بها: [ ${attemptedUrls} ]. تفاصيل الخطأ: ${lastError?.message || lastError || "تعذر الاتصال"}`
+        : `⚠️ Failed to connect to the cloud server! Please ensure your phone is connected to the internet. Attempted URLs: [ ${attemptedUrls} ]. Error details: ${lastError?.message || lastError || "Connection failed"}`);
+
+  throw new Error(customErrorMsg);
+};

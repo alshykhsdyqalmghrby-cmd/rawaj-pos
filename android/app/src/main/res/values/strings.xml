@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">برق كاشير</string>
+    <string name="title_activity_main">برق كاشير</string>
+    <string name="package_name">com.nexus.smartpos</string>
+    <string name="custom_url_scheme">com.nexus.smartpos</string>
+</resources>
