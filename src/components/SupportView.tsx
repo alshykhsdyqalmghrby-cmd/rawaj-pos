@@ -66,7 +66,7 @@ alshykhsdyqalmghrby@gmail.com `,
     aiThinking: "الدعم الفني يفكر في طلبك الآن..."
   },
   en: {
-    aiGreeting: `Welcome to BARQ CASHIER! 🤖 I am your store's intelligent technical support assistant.
+    aiGreeting: `Welcome to RAWAJ! 🤖 I am your store's intelligent technical support assistant.
 
 I'm happy to help answer any questions or suggestions you may have. You can also submit your technical requirements using the form on the right to send them immediately to our technical support email:
 alshykhsdyqalmghrby@gmail.com`,
@@ -92,7 +92,7 @@ alshykhsdyqalmghrby@gmail.com`,
     aiThinking: "Technical support is processing your request..."
   },
   fr: {
-    aiGreeting: `Bienvenue sur BARQ CASHIER ! 🤖 Je suis l'assistant intelligent du support de votre boutique.
+    aiGreeting: `Bienvenue sur RAWAJ ! 🤖 Je suis l'assistant intelligent du support de votre boutique.
 
 N'hésitez pas à me poser vos questions ou me faire part de vos suggestions. Vous pouvez également nous envoyer vos besoins techniques par e-mail en utilisant le formulaire de droite:
 alshykhsdyqalmghrby@gmail.com`,
@@ -118,7 +118,7 @@ alshykhsdyqalmghrby@gmail.com`,
     aiThinking: "Le support technique analyse votre demande..."
   },
   de: {
-    aiGreeting: `Willkommen bei BARQ CASHIER! 🤖 Ich bin der intelligente technische Support eurer Kasse.
+    aiGreeting: `Willkommen bei RAWAJ! 🤖 Ich bin der intelligente technische Support eurer Kasse.
 
 Gerne beantworte ich dir alle betriebs- oder einstellungstechnischen Fragen. Du kannst uns auch deine speziellen Anforderungen über das rechte Formular senden:
 alshykhsdyqalmghrby@gmail.com`,
@@ -144,7 +144,7 @@ alshykhsdyqalmghrby@gmail.com`,
     aiThinking: "Der Support-Bot verarbeitet deine Anfrage..."
   },
   es: {
-    aiGreeting: `¡Bienvenido a BARQ CASHIER! 🤖 Soy tu asistente de soporte técnico inteligente.
+    aiGreeting: `¡Bienvenido a RAWAJ! 🤖 Soy tu asistente de soporte técnico inteligente.
 
 Estoy encantado de ayudarte a resolver cualquier duda. También puedes rellenar el formulario para enviar tus solicitudes al correo de la administración:
 alshykhsdyqalmghrby@gmail.com`,
@@ -368,7 +368,7 @@ export const SupportView: React.FC<SupportViewProps> = ({ settings, account, onC
                   >
                     {m.text}
                   </div>
-                  <span className="text-[9px] text-neutral-400 mt-1 font-bold font-mono px-1">
+                  <span className="text-[9px] text-slate-600 mt-1 font-bold font-mono px-1">
                     {m.time}
                   </span>
                 </div>
@@ -423,7 +423,7 @@ export const SupportView: React.FC<SupportViewProps> = ({ settings, account, onC
             value={inputVal}
             onChange={(e) => setInputVal(e.target.value)}
             placeholder={st.placeholder}
-            className="flex-grow px-4 py-3 bg-[#f2fbf9] border border-teal-100 rounded-2xl text-xs outline-none focus:border-teal-500 font-bold text-teal-950 placeholder:text-neutral-400"
+            className="flex-grow px-4 py-3 bg-[#f3f6f5] border border-teal-100 rounded-2xl text-xs outline-none focus:border-teal-500 font-bold text-teal-950 placeholder:text-slate-600"
             onKeyDown={(e) => {
               if (e.key === "Enter") handleSendMessage();
             }}
@@ -513,16 +513,16 @@ export const SupportView: React.FC<SupportViewProps> = ({ settings, account, onC
             <Mail size={14} className="text-teal-500" />
             <span>{st.formTitle}</span>
           </h3>
-          <p className="text-[9.5px] text-neutral-500 leading-relaxed font-bold mb-3">
+          <p className="text-[9.5px] text-slate-500 leading-relaxed font-bold mb-3">
             {st.formDesc}
           </p>
         </div>
 
         <form onSubmit={handleSendTicket} className="space-y-3 flex-grow flex flex-col justify-start">
           <div className="space-y-1">
-            <label className="text-[10px] font-black text-neutral-500 block">{st.labelName}</label>
+            <label className="text-[10px] font-black text-slate-500 block">{st.labelName}</label>
             <div className="relative">
-              <span className={`absolute top-1/2 -translate-y-1/2 text-neutral-400 text-[10px] ${currentLang === 'ar' ? 'right-3' : 'left-3'}`}>
+              <span className={`absolute top-1/2 -translate-y-1/2 text-slate-600 text-[10px] ${currentLang === 'ar' ? 'right-3' : 'left-3'}`}>
                 <User size={12} />
               </span>
               <input
@@ -530,15 +530,15 @@ export const SupportView: React.FC<SupportViewProps> = ({ settings, account, onC
                 required
                 value={formName}
                 onChange={(e) => setFormName(e.target.value)}
-                className={`w-full py-2 bg-[#f2fbf9] border border-teal-50 rounded-xl text-[11px] font-bold outline-none text-teal-950 focus:border-teal-400 ${currentLang === 'ar' ? 'pr-8 pl-3 text-right' : 'pl-8 pr-3 text-left'}`}
+                className={`w-full py-2 bg-[#f3f6f5] border border-teal-50 rounded-xl text-[11px] font-bold outline-none text-teal-950 focus:border-teal-400 ${currentLang === 'ar' ? 'pr-8 pl-3 text-right' : 'pl-8 pr-3 text-left'}`}
               />
             </div>
           </div>
 
           <div className="space-y-1">
-            <label className="text-[10px] font-black text-neutral-500 block">{st.labelPhone}</label>
+            <label className="text-[10px] font-black text-slate-500 block">{st.labelPhone}</label>
             <div className="relative">
-              <span className={`absolute top-1/2 -translate-y-1/2 text-neutral-400 text-[10px] ${currentLang === 'ar' ? 'right-3' : 'left-3'}`}>
+              <span className={`absolute top-1/2 -translate-y-1/2 text-slate-600 text-[10px] ${currentLang === 'ar' ? 'right-3' : 'left-3'}`}>
                 <Phone size={12} />
               </span>
               <input
@@ -546,31 +546,31 @@ export const SupportView: React.FC<SupportViewProps> = ({ settings, account, onC
                 required
                 value={formPhone}
                 onChange={(e) => setFormPhone(e.target.value)}
-                className={`w-full py-2 bg-[#f2fbf9] border border-teal-50 rounded-xl text-[11px] font-bold outline-none text-teal-950 focus:border-teal-400 font-mono ${currentLang === 'ar' ? 'pr-8 pl-3 text-right' : 'pl-8 pr-3 text-left'}`}
+                className={`w-full py-2 bg-[#f3f6f5] border border-teal-50 rounded-xl text-[11px] font-bold outline-none text-teal-950 focus:border-teal-400 font-mono ${currentLang === 'ar' ? 'pr-8 pl-3 text-right' : 'pl-8 pr-3 text-left'}`}
               />
             </div>
           </div>
 
           <div className="space-y-1">
-            <label className="text-[10px] font-black text-neutral-500 block">{st.labelEmail}</label>
+            <label className="text-[10px] font-black text-slate-500 block">{st.labelEmail}</label>
             <input
               type="email"
               required
               value={formEmail}
               onChange={(e) => setFormEmail(e.target.value)}
-              className={`w-full px-3 py-2 bg-[#f2fbf9] border border-teal-50 rounded-xl text-[11px] font-bold outline-none text-teal-950 focus:border-teal-400 font-mono ${currentLang === 'ar' ? 'text-right' : 'text-left'}`}
+              className={`w-full px-3 py-2 bg-[#f3f6f5] border border-teal-50 rounded-xl text-[11px] font-bold outline-none text-teal-950 focus:border-teal-400 font-mono ${currentLang === 'ar' ? 'text-right' : 'text-left'}`}
             />
           </div>
 
           <div className="space-y-1 flex-grow flex flex-col">
-            <label className="text-[10px] font-black text-neutral-500 block">{st.labelMessage}</label>
+            <label className="text-[10px] font-black text-slate-500 block">{st.labelMessage}</label>
             <textarea
               required
               rows={4}
               value={formMessage}
               onChange={(e) => setFormMessage(e.target.value)}
               placeholder={st.messagePlaceholder}
-              className={`w-full px-3 py-2 bg-[#f2fbf9] border border-teal-50 rounded-xl text-[11px] font-bold outline-none text-teal-950 focus:border-teal-400 resize-none flex-grow placeholder:text-neutral-400 ${currentLang === 'ar' ? 'text-right' : 'text-left'}`}
+              className={`w-full px-3 py-2 bg-[#f3f6f5] border border-teal-50 rounded-xl text-[11px] font-bold outline-none text-teal-950 focus:border-teal-400 resize-none flex-grow placeholder:text-slate-600 ${currentLang === 'ar' ? 'text-right' : 'text-left'}`}
             />
           </div>
 

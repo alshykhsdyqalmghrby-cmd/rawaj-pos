@@ -703,10 +703,10 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
       {/* Title block */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0">
         <div>
-          <h2 className="text-xl font-black bg-gradient-to-l from-white to-neutral-250 bg-clip-text text-transparent">
+          <h2 className="text-xl font-black bg-gradient-to-l from-white to-slate-500 bg-clip-text text-transparent">
             {t.title}
           </h2>
-          <p className="text-[11px] text-neutral-500 mt-1">
+          <p className="text-[11px] text-slate-500 mt-1">
             {t.subTitle}
           </p>
         </div>
@@ -715,7 +715,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
           {onNavigate && (
             <button
               onClick={() => onNavigate("pos")}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-neutral-900 hover:bg-neutral-850 border border-neutral-850 rounded-xl text-xs text-neutral-350 cursor-pointer transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-xl text-xs text-slate-600 cursor-pointer transition-all active:scale-95"
             >
               {currentLang === "ar" ? <ArrowRight size={14} /> : <ArrowLeft size={14} />}
               <span>{currentLang === "ar" ? "الرجوع للرئيسية" : "Back to Home"}</span>
@@ -734,26 +734,26 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
 
       {/* Stats row list */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
-        <div className="bg-bg-card border border-neutral-900 duration-150 p-4 rounded-2xl">
-          <span className="text-[10px] text-neutral-500 block mb-0.5 font-bold">
+        <div className="bg-bg-card border border-slate-200 duration-150 p-4 rounded-2xl">
+          <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">
             {t.totalEmployees}
           </span>
           <span className="text-2xl font-black text-amber-500">
-            {stats.total} <span className="text-xs text-neutral-500">{currentLang === "ar" ? "مورّد" : "Staff"}</span>
+            {stats.total} <span className="text-xs text-slate-500">{currentLang === "ar" ? "مورّد" : "Staff"}</span>
           </span>
         </div>
         
-        <div className="bg-bg-card border border-neutral-900 duration-150 p-4 rounded-2xl">
-          <span className="text-[10px] text-neutral-500 block mb-0.5 font-bold">
+        <div className="bg-bg-card border border-slate-200 duration-150 p-4 rounded-2xl">
+          <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">
             {t.activeShift}
           </span>
           <span className="text-2xl font-black text-brand-emerald">
-            {stats.present} <span className="text-xs text-neutral-500">{currentLang === "ar" ? "حاضر" : "On duty"}</span>
+            {stats.present} <span className="text-xs text-slate-500">{currentLang === "ar" ? "حاضر" : "On duty"}</span>
           </span>
         </div>
 
-        <div className="bg-bg-card border border-neutral-900 duration-150 p-4 rounded-2xl">
-          <span className="text-[10px] text-neutral-500 block mb-0.5 font-bold">
+        <div className="bg-bg-card border border-slate-200 duration-150 p-4 rounded-2xl">
+          <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">
             {t.estimatedWages}
           </span>
           <span className="text-2xl font-black text-brand-gold">
@@ -761,8 +761,8 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
           </span>
         </div>
 
-        <div className="bg-bg-card border border-neutral-900 duration-150 p-4 rounded-2xl">
-          <span className="text-[10px] text-neutral-500 block mb-0.5 font-bold">
+        <div className="bg-bg-card border border-slate-200 duration-150 p-4 rounded-2xl">
+          <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">
             {t.teamAdvances}
           </span>
           <span className="text-2xl font-black text-brand-coral">
@@ -777,7 +777,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
         {/* Visual numerical Pin checking terminal block */}
         <div className="bg-bg-card border-2 border-amber-500/10 rounded-2xl p-5 flex flex-col items-center justify-between">
           <div className="text-center w-full">
-            <span className="text-xs font-black text-amber-400 block mb-2 flex items-center justify-center gap-1.5 animate-pulse">
+            <span className="text-xs font-black text-amber-600 block mb-2 flex items-center justify-center gap-1.5 animate-pulse">
               <Fingerprint size={16} />
               <span>{t.biometricTerminal}</span>
             </span>
@@ -792,17 +792,17 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
             </div>
             
             <div className="bg-bg-deep border-2 border-amber-500/20 rounded-xl px-5 py-3 w-full text-center max-w-[200px] mx-auto mb-4 relative overflow-hidden">
-              <div className={`absolute top-1 text-[8px] text-neutral-500 tracking-wider ${currentLang === "ar" ? "right-2" : "left-2"}`}>
+              <div className={`absolute top-1 text-[8px] text-slate-500 tracking-wider ${currentLang === "ar" ? "right-2" : "left-2"}`}>
                 {t.secretPIN}
               </div>
-              <div className="font-mono text-2xl font-bold tracking-widest text-amber-400">
+              <div className="font-mono text-2xl font-bold tracking-widest text-amber-600">
                 {pin ? "●".repeat(pin.length) : "____"}
               </div>
             </div>
 
             {/* Quick Fingerprint Simulation Dropdown */}
             <div className={`mb-4 w-full ${currentLang === "ar" ? "text-right" : "text-left"}`}>
-              <label className="text-[9px] font-bold text-neutral-500 block mb-1">
+              <label className="text-[9px] font-bold text-slate-500 block mb-1">
                 {t.simulatorTitle}
               </label>
               <select
@@ -812,9 +812,9 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                   handleSimulateFingerprint(e.target.value);
                 }}
                 disabled={isSimulatingPunch || employees.length === 0}
-                className={`w-full bg-neutral-900 border border-neutral-800 rounded-lg px-2 py-1.5 text-[10px] text-neutral-300 focus:outline-none cursor-pointer font-bold ${currentLang === "ar" ? "text-right" : "text-left"}`}
+                className={`w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-[10px] text-slate-600 focus:outline-none cursor-pointer font-bold ${currentLang === "ar" ? "text-right" : "text-left"}`}
               >
-                <option value="" className="text-neutral-500 font-bold">
+                <option value="" className="text-slate-500 font-bold">
                   {t.simulatorPlaceholder}
                 </option>
                 {employees.map((e) => (
@@ -823,13 +823,13 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                   </option>
                 ))}
               </select>
-              <p className="text-[8px] text-neutral-500 mt-1 leading-normal">
+              <p className="text-[8px] text-slate-500 mt-1 leading-normal">
                 {t.biometricsNotice}
               </p>
             </div>
 
             {punchFeedback && (
-              <div className="mb-3 text-[10px] font-bold text-amber-400 bg-amber-500/5 border border-amber-500/10 rounded-lg p-2 text-center animate-pulse leading-normal">
+              <div className="mb-3 text-[10px] font-bold text-amber-600 bg-amber-500/5 border border-amber-500/10 rounded-lg p-2 text-center animate-pulse leading-normal">
                 {punchFeedback}
               </div>
             )}
@@ -843,8 +843,8 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
         </div>
 
         {/* Present team members listing checklist panel */}
-        <div className="bg-bg-card border border-neutral-900 p-5 rounded-2xl flex flex-col overflow-hidden max-h-[340px]">
-          <span className="text-xs font-bold text-neutral-300 block mb-3.5 pb-2 border-b border-neutral-900">
+        <div className="bg-bg-card border border-slate-200 p-5 rounded-2xl flex flex-col overflow-hidden max-h-[340px]">
+          <span className="text-xs font-bold text-slate-600 block mb-3.5 pb-2 border-b border-slate-200">
             {t.presentStaffTitle}
           </span>
           <div className="flex-grow overflow-y-auto space-y-2.5">
@@ -854,7 +854,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                   {e.name.charAt(0)}
                 </div>
                 <div className="flex-grow min-w-0">
-                  <div className="text-xs font-extrabold text-neutral-100 truncate">{e.name}</div>
+                  <div className="text-xs font-extrabold text-slate-700 truncate">{e.name}</div>
                   <div className="text-[10px] text-brand-emerald font-bold">
                     {t.activeIn} {e.shiftStart}
                   </div>
@@ -862,7 +862,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
               </div>
             ))}
             {presentNow.length === 0 && (
-              <div className="text-center py-12 text-neutral-500 text-[11px] leading-relaxed">
+              <div className="text-center py-12 text-slate-500 text-[11px] leading-relaxed">
                 {t.emptyPresent}
               </div>
             )}
@@ -870,8 +870,8 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
         </div>
 
         {/* Recent logs registry list */}
-        <div className="bg-bg-card border border-neutral-900 p-5 rounded-2xl flex flex-col overflow-hidden max-h-[340px]">
-          <span className="text-xs font-bold text-neutral-300 block mb-3.5 pb-2 border-b border-neutral-900">
+        <div className="bg-bg-card border border-slate-200 p-5 rounded-2xl flex flex-col overflow-hidden max-h-[340px]">
+          <span className="text-xs font-bold text-slate-600 block mb-3.5 pb-2 border-b border-slate-200">
             {t.recentLogs}
           </span>
           <div className="flex-grow overflow-y-auto space-y-2 pr-1">
@@ -880,13 +880,13 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
               const time = new Date(a.time);
               return (
                 <div key={i} className={`flex items-center justify-between p-2 rounded-xl text-xs border ${
-                  isIn ? "bg-emerald-500/5 border-emerald-500/10 text-emerald-400" : "bg-neutral-800/10 border-neutral-800 text-neutral-400"
+                  isIn ? "bg-emerald-500/5 border-emerald-500/10 text-emerald-600" : "bg-slate-100 border-slate-200 text-slate-600"
                 }`}>
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-sm shrink-0">{isIn ? "✅" : "👋"}</span>
                     <div className="truncate">
-                      <div className="font-extrabold text-neutral-200 truncate">{a.empName}</div>
-                      <div className="text-[9px] text-neutral-500">
+                      <div className="font-extrabold text-slate-700 truncate">{a.empName}</div>
+                      <div className="text-[9px] text-slate-500">
                         {isIn ? t.punchedIn : t.punchedOut}
                       </div>
                     </div>
@@ -898,7 +898,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
               );
             })}
             {attendance.length === 0 && (
-              <div className="text-center py-12 text-neutral-500 text-[11px]">
+              <div className="text-center py-12 text-slate-500 text-[11px]">
                 {t.noRecords}
               </div>
             )}
@@ -908,12 +908,12 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
       </div>
 
       {/* Main Staff accounts payroll table list container */}
-      <div className="flex-grow bg-bg-card border border-neutral-900 rounded-2xl overflow-hidden flex flex-col min-h-[400px] lg:h-[500px] shrink-0">
-        <div className="p-4 border-b border-neutral-900 flex justify-between bg-neutral-950/20 shrink-0">
-          <span className="text-xs font-black text-white">
+      <div className="flex-grow bg-bg-card border border-slate-200 rounded-2xl overflow-hidden flex flex-col min-h-[400px] lg:h-[500px] shrink-0">
+        <div className="p-4 border-b border-slate-200 flex justify-between bg-white shrink-0">
+          <span className="text-xs font-black text-slate-800">
             {t.staffListing}
           </span>
-          <span className="text-[10px] text-neutral-500 font-bold">
+          <span className="text-[10px] text-slate-500 font-bold">
             {activeMonthStr} {t.payrollListing}
           </span>
         </div>
@@ -921,7 +921,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
         <div className="flex-grow overflow-auto">
           <table className="w-full text-xs">
             <thead>
-              <tr className="bg-bg-input text-neutral-500 text-[10px] border-b border-neutral-900 font-bold">
+              <tr className="bg-bg-input text-slate-500 text-[10px] border-b border-slate-200 font-bold">
                 <th className={`p-3 ${currentLang === "ar" ? "text-right" : "text-left"}`}>{t.tableName}</th>
                 <th className={`p-3 ${currentLang === "ar" ? "text-right" : "text-left"}`}>{t.tableRole}</th>
                 <th className="p-3 text-center">{t.tableBase}</th>
@@ -945,9 +945,9 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
 
                 return (
                   <tr key={e.id} className="hover:bg-bg-card-hover transition-colors">
-                    <td className={`p-3 text-white ${currentLang === "ar" ? "text-right" : "text-left"}`}>
+                    <td className={`p-3 text-slate-800 ${currentLang === "ar" ? "text-right" : "text-left"}`}>
                       <div className="font-extrabold">{e.name}</div>
-                      <div className="text-[10px] text-neutral-500 font-bold flex items-center gap-1.5 mt-0.5">
+                      <div className="text-[10px] text-slate-500 font-bold flex items-center gap-1.5 mt-0.5">
                         <span>{currentLang === "ar" ? "الرقم السري:" : "PIN:"}</span>
                         <span className="font-mono tracking-widest text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
                           {revealedPins[e.id] ? e.pin : "••••"}
@@ -955,7 +955,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                         <button
                           type="button"
                           onClick={() => togglePinVisibility(e.id)}
-                          className="text-neutral-400 hover:text-slate-700 p-0.5 cursor-pointer transition-colors"
+                          className="text-slate-600 hover:text-slate-700 p-0.5 cursor-pointer transition-colors"
                           title={revealedPins[e.id] ? "إخفاء الرمز" : "إظهار الرمز"}
                         >
                           {revealedPins[e.id] ? <EyeOff size={12} /> : <Eye size={12} />}
@@ -963,9 +963,9 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                       </div>
                     </td>
 
-                    <td className={`p-3 text-neutral-300 ${currentLang === "ar" ? "text-right" : "text-left"}`}>
+                    <td className={`p-3 text-slate-600 ${currentLang === "ar" ? "text-right" : "text-left"}`}>
                       <div className="font-bold">{e.role || t.assignedRoleDefault}</div>
-                      <div className="text-[10px] text-neutral-500 flex items-center gap-1">
+                      <div className="text-[10px] text-slate-500 flex items-center gap-1">
                         <Clock size={10} />
                         <span>{e.shiftStart} — {e.shiftEnd}</span>
                       </div>
@@ -978,9 +978,9 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                     </td>
 
                     <td className="p-3 text-center">
-                      <div className="font-bold text-neutral-200">{allowances.toFixed(0)} {translatedCurrency}</div>
+                      <div className="font-bold text-slate-700">{allowances.toFixed(0)} {translatedCurrency}</div>
                       {allowances > 0 && (
-                        <div className="text-[9px] text-neutral-500 font-bold">🏠{e.housing || 0} 🚗{e.transport || 0}</div>
+                        <div className="text-[9px] text-slate-500 font-bold">🏠{e.housing || 0} 🚗{e.transport || 0}</div>
                       )}
                     </td>
 
@@ -994,7 +994,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                       <div className="flex gap-1 justify-center">
                         <button
                           onClick={() => openEdit(e)}
-                          className="p-1.5 rounded-lg border border-neutral-850 text-neutral-400 hover:text-brand-primary bg-bg-input/20 cursor-pointer"
+                          className="p-1.5 rounded-lg border border-slate-300 text-slate-600 hover:text-brand-primary bg-bg-input/20 cursor-pointer"
                           title={t.editProfile}
                         >
                           <Edit size={11} />
@@ -1002,7 +1002,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                         
                         <button
                           onClick={() => onAddAdvanceAction(e.name)}
-                          className="p-1.5 rounded-lg border border-neutral-850 text-neutral-400 hover:text-brand-gold bg-bg-input/20 cursor-pointer"
+                          className="p-1.5 rounded-lg border border-slate-300 text-slate-600 hover:text-brand-gold bg-bg-input/20 cursor-pointer"
                           title={currentLang === "ar" ? "تسجيل سلفة مالية" : "Record Salary Advance"}
                         >
                           <HandCoins size={11} />
@@ -1015,7 +1015,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                                 onPaySalary(e.name, finalNet);
                               }
                             }}
-                            className="p-1.5 rounded-lg border border-neutral-850 text-neutral-400 hover:text-brand-emerald bg-bg-input/20 cursor-pointer"
+                            className="p-1.5 rounded-lg border border-slate-300 text-slate-600 hover:text-brand-emerald bg-bg-input/20 cursor-pointer"
                             title={currentLang === "ar" ? "صرف الراتب الصافي" : "Disburse Net Salary"}
                           >
                             <Banknote size={11} />
@@ -1024,7 +1024,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
 
                         <button
                           onClick={() => onDeleteEmployee(e.id)}
-                          className="p-1.5 rounded-lg border border-neutral-850 text-neutral-400 hover:text-brand-coral bg-bg-input/20 cursor-pointer"
+                          className="p-1.5 rounded-lg border border-slate-300 text-slate-600 hover:text-brand-coral bg-bg-input/20 cursor-pointer"
                           title={currentLang === "ar" ? "إزالة موظف" : "Remove Employee"}
                         >
                           <Trash2 size={11} />
@@ -1036,7 +1036,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
               })}
               {employees.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="p-6 text-center text-neutral-500 font-bold">
+                  <td colSpan={9} className="p-6 text-center text-slate-500 font-bold">
                     {t.pNoStaff}
                   </td>
                 </tr>
@@ -1051,23 +1051,23 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
         <div className="fixed inset-0 z-[9900] bg-black/85 flex items-center justify-center p-3 animate-fade-in">
           <form 
             onSubmit={handleSave} 
-            className="bg-bg-card border-2 border-neutral-800 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col shadow-2xl shrink-0"
+            className="bg-bg-card border-2 border-slate-200 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col shadow-2xl shrink-0"
             dir={currentLang === "ar" ? "rtl" : "ltr"}
           >
             
-            <div className={`p-5 border-b border-neutral-900 flex items-center gap-3 bg-neutral-950/20 ${currentLang === "ar" ? "flex-row" : "flex-row-reverse"}`}>
-              <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center justify-center shrink-0">
+            <div className={`p-5 border-b border-slate-200 flex items-center gap-3 bg-white ${currentLang === "ar" ? "flex-row" : "flex-row-reverse"}`}>
+              <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 border border-amber-500/20 flex items-center justify-center shrink-0">
                 <Users size={18} />
               </div>
               <div className={`flex-grow ${currentLang === "ar" ? "text-right" : "text-left"}`}>
-                <h3 className="font-black text-white text-sm">
+                <h3 className="font-black text-slate-800 text-sm">
                   {editingId ? t.editProfile : t.addProfile}
                 </h3>
-                <p className="text-[10px] text-neutral-500">
+                <p className="text-[10px] text-slate-500">
                   {t.modalSub}
                 </p>
               </div>
-              <button type="button" onClick={() => setIsModalOpen(false)} className="text-neutral-500 hover:text-white shrink-0">
+              <button type="button" onClick={() => setIsModalOpen(false)} className="text-slate-500 hover:text-slate-800 shrink-0">
                 <X size={16} />
               </button>
             </div>
@@ -1075,24 +1075,24 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
             <div className={`p-5 space-y-3 max-h-[60vh] overflow-y-auto text-xs ${currentLang === "ar" ? "text-right" : "text-left"}`}>
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-400 block">{t.formFullName}</label>
+                  <label className="text-[11px] font-bold text-slate-600 block">{t.formFullName}</label>
                   <input
                     type="text"
                     required
                     placeholder={currentLang === "ar" ? "الاسم الكامل" : "John Doe"}
                     value={formName}
                     onChange={(e) => setFormName(e.target.value)}
-                    className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white ${currentLang === "ar" ? "text-right" : "text-left"}`}
+                    className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 ${currentLang === "ar" ? "text-right" : "text-left"}`}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-400 block">{t.formRoleLabel}</label>
+                  <label className="text-[11px] font-bold text-slate-600 block">{t.formRoleLabel}</label>
                   <input
                     type="text"
                     placeholder={t.assignedRolePlaceholder}
                     value={formRole}
                     onChange={(e) => setFormRole(e.target.value)}
-                    className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white ${currentLang === "ar" ? "text-right" : "text-left"}`}
+                    className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 ${currentLang === "ar" ? "text-right" : "text-left"}`}
                   />
                 </div>
               </div>
@@ -1100,11 +1100,11 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <div className="flex justify-between items-center">
-                    <label className="text-[11px] font-bold text-neutral-400 block">{t.formPINLabel}</label>
+                    <label className="text-[11px] font-bold text-slate-600 block">{t.formPINLabel}</label>
                     <button
                       type="button"
                       onClick={() => setShowModalPin(!showModalPin)}
-                      className="text-neutral-400 hover:text-slate-600 text-[10px] flex items-center gap-1 cursor-pointer font-bold"
+                      className="text-slate-600 hover:text-slate-600 text-[10px] flex items-center gap-1 cursor-pointer font-bold"
                     >
                       {showModalPin ? <EyeOff size={11} /> : <Eye size={11} />}
                       <span>{showModalPin ? "إخفاء" : "إظهار"}</span>
@@ -1117,90 +1117,90 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                     placeholder={currentLang === "ar" ? "••••••" : "••••••"}
                     value={formPin}
                     onChange={(e) => setFormPin(e.target.value.replace(/[^0-9]/g, ""))}
-                    className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-center font-bold tracking-widest text-brand-primary font-mono"
+                    className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-center font-bold tracking-widest text-brand-primary font-mono"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-400 block">{t.formPhoneLabel}</label>
+                  <label className="text-[11px] font-bold text-slate-600 block">{t.formPhoneLabel}</label>
                   <input
                     type="text"
                     placeholder="05XXXXXXXX"
                     value={formPhone}
                     onChange={(e) => setFormPhone(e.target.value)}
-                    className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white font-mono ${currentLang === "ar" ? "text-right" : "text-left"}`}
+                    className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 font-mono ${currentLang === "ar" ? "text-right" : "text-left"}`}
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 bg-neutral-950/15 p-2 rounded-xl border border-neutral-900">
+              <div className="grid grid-cols-2 gap-2 bg-white p-2 rounded-xl border border-slate-200">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-400 block">{t.formFixedMonthly}</label>
+                  <label className="text-[11px] font-bold text-slate-600 block">{t.formFixedMonthly}</label>
                   <input
                     type="number"
                     placeholder="0"
                     value={formMonthly}
                     onChange={(e) => setFormMonthly(e.target.value)}
-                    className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white ${currentLang === "ar" ? "text-right" : "text-left"}`}
+                    className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 ${currentLang === "ar" ? "text-right" : "text-left"}`}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-400 block">{t.formDailyRate}</label>
+                  <label className="text-[11px] font-bold text-slate-600 block">{t.formDailyRate}</label>
                   <input
                     type="number"
                     placeholder="0"
                     value={formDaily}
                     onChange={(e) => setFormDaily(e.target.value)}
-                    className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white ${currentLang === "ar" ? "text-right" : "text-left"}`}
+                    className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 ${currentLang === "ar" ? "text-right" : "text-left"}`}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-400 block">{t.formHousingLabel}</label>
+                  <label className="text-[11px] font-bold text-slate-600 block">{t.formHousingLabel}</label>
                   <input
                     type="number"
                     placeholder="0"
                     value={formHousing}
                     onChange={(e) => setFormHousing(e.target.value)}
-                    className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white ${currentLang === "ar" ? "text-right" : "text-left"}`}
+                    className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 ${currentLang === "ar" ? "text-right" : "text-left"}`}
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-400 block">{t.formTransportLabel}</label>
+                  <label className="text-[11px] font-bold text-slate-600 block">{t.formTransportLabel}</label>
                   <input
                     type="number"
                     placeholder="0"
                     value={formTransport}
                     onChange={(e) => setFormTransport(e.target.value)}
-                    className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white ${currentLang === "ar" ? "text-right" : "text-left"}`}
+                    className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 ${currentLang === "ar" ? "text-right" : "text-left"}`}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2 bg-amber-500/5 p-2.5 rounded-xl border border-amber-500/10">
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-neutral-400 block">{t.formShiftStart}</label>
+                  <label className="text-[10px] font-bold text-slate-600 block">{t.formShiftStart}</label>
                   <input
                     type="time"
                     value={formStart}
                     onChange={(e) => setFormStart(e.target.value)}
-                    className="w-full bg-bg-input border border-neutral-850 px-3 py-1.5 rounded-lg text-xs"
+                    className="w-full bg-bg-input border border-slate-300 px-3 py-1.5 rounded-lg text-xs"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-neutral-400 block">{t.formShiftEnd}</label>
+                  <label className="text-[10px] font-bold text-slate-600 block">{t.formShiftEnd}</label>
                   <input
                     type="time"
                     value={formEnd}
                     onChange={(e) => setFormEnd(e.target.value)}
-                    className="w-full bg-bg-input border border-neutral-850 px-3 py-1.5 rounded-lg text-xs"
+                    className="w-full bg-bg-input border border-slate-300 px-3 py-1.5 rounded-lg text-xs"
                   />
                 </div>
               </div>
             </div>
 
-            <div className={`p-4 border-t border-neutral-900 bg-neutral-950/40 flex gap-2 ${currentLang === "ar" ? "flex-row" : "flex-row-reverse"}`}>
+            <div className={`p-4 border-t border-slate-200 bg-white flex gap-2 ${currentLang === "ar" ? "flex-row" : "flex-row-reverse"}`}>
               <button
                 type="submit"
                 className="flex-grow py-3 bg-gradient-to-r from-amber-500 to-orange-605 text-white font-black text-xs rounded-xl shadow-lg hover:brightness-105 active:scale-97 transition-all cursor-pointer"
@@ -1211,7 +1211,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="px-5 py-3 bg-neutral-900 border border-neutral-850 text-neutral-400 font-bold rounded-xl text-[11px] cursor-pointer"
+                className="px-5 py-3 bg-slate-50 border border-slate-300 text-slate-600 font-bold rounded-xl text-[11px] cursor-pointer"
               >
                 {t.cancel}
               </button>

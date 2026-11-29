@@ -4,7 +4,9 @@
  */
 
 import React from "react";
-import { 
+import { hubsFor, allHubsCombined } from "../utils/activities";
+import { canAccess } from "../utils/permissions";
+import { Lightbulb, ClipboardList, Building2, 
   ShoppingCart, 
   PauseCircle, 
   Boxes, 
@@ -27,8 +29,11 @@ import {
   Zap,
   ShieldCheck,
   Scale,
-  Database
-} from "lucide-react";
+  Factory,
+  Gavel,
+  BookOpen,
+  Database,
+  Tag, LayoutDashboard, FileText, UserRound, Receipt, HardHat, Stethoscope, FileSignature, Crown } from "lucide-react";
 import { STORE_THEMES } from "../data";
 import { TRANSLATIONS, LanguageCode } from "../translations";
 
@@ -52,6 +57,11 @@ interface SidebarProps {
   storeLogo?: string;
   isManager?: boolean;
   onOpenAdmin?: () => void;
+  allowedPages?: string[] | null;
+  userLabel?: string;
+  onOpenAccess?: () => void;
+  isSubscribed?: boolean;
+  isLifetime?: boolean;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -73,7 +83,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   hasWeightedProducts,
   storeLogo,
   isManager,
-  onOpenAdmin
+  onOpenAdmin,
+  allowedPages = null,
+  userLabel,
+  onOpenAccess,
+  isSubscribed,
+  isLifetime
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.ar;
   
@@ -82,12 +97,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   // Calculated default labels dynamically from language
   const defaultLabels: Record<string, { icon: any; name: string }> = {
+    dashboard: { icon: LayoutDashboard, name: currentLang === "en" ? "Dashboard" : "لوحة التحكم" },
     pos: { icon: ShoppingCart, name: t.pos },
+    invoices: { icon: FileText, name: currentLang === "en" ? "Invoices" : "الفواتير" },
+    customers: { icon: UserRound, name: currentLang === "en" ? "Customers" : "العملاء" },
+    expenses: { icon: Receipt, name: currentLang === "en" ? "Expenses & Income" : "المصروفات والإيرادات" },
     suspended: { icon: PauseCircle, name: t.suspended },
+    legal: { icon: Gavel, name: "" },
+    factory: { icon: Factory, name: "" },
+    accounting: { icon: BookOpen, name: "" },
+    projects: { icon: HardHat, name: "" },
+    clinic: { icon: Stethoscope, name: "" },
+    quotes: { icon: FileSignature, name: "" },
     scale: { icon: Scale, name: currentLang === "en" ? "Scale & Weighted Items" : "قسم الميزان والموزونات" },
     active_shift: { icon: Coins, name: currentLang === "en" ? "Active Shift & AI" : "إدارة الوردية النشطة والذكاء" },
     inventory: { icon: Boxes, name: t.inventory },
+    offers_marketing: { icon: Tag, name: currentLang === "en" ? "Offers & Customers" : "بند العروض والعملاء" },
     reports: { icon: TrendingUp, name: t.reports },
+    branches: { icon: Building2, name: currentLang === "en" ? "Branches & Sync" : "الفروع والمزامنة" },
+    documents: { icon: ClipboardList, name: currentLang === "en" ? "Documents & Stocktake" : "المستندات والجرد" },
+    insights: { icon: Lightbulb, name: currentLang === "en" ? "Business Insights" : "مركز الذكاء التجاري" },
     employees: { icon: Users, name: t.employees },
     suppliers: { icon: Truck, name: t.suppliers },
     debts: { icon: CircleDollarSign, name: t.debts },
@@ -111,6 +140,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const renderNavItem = (key: string) => {
     const { iconText, name, IconComponent } = getLabelInfo(key);
     const isActive = activePage === key;
+    if (allowedPages !== null && !allowedPages.includes(key)) return null;
 
     return (
       <button
@@ -118,19 +148,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
         onClick={() => onNavigate(key)}
         className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-200 group text-right cursor-pointer ${
           isActive 
-            ? "font-extrabold shadow-lg active-sidebar-item" 
-            : "text-white/80 hover:text-white hover:bg-white/10"
+            ? "font-extrabold active-sidebar-item" 
+            : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
         }`}
         style={isActive ? {
-          background: `rgba(255, 255, 255, 0.25)`,
-          color: "#ffffff",
-          borderColor: `rgba(255, 255, 255, 0.4)`,
-          borderRight: `4px solid #ffffff`,
-          boxShadow: `0 4px 14px rgba(0, 0, 0, 0.15)`
+          background: "#f0fdfa",
+          color: "#0f766e",
+          borderRight: "3px solid #0d9488"
         } : {}}
       >
         <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-all ${
-          isActive ? "bg-white text-teal-700 shadow-md scale-105" : "bg-white/10 text-white group-hover:bg-white/20 group-hover:scale-105"
+          isActive ? "bg-teal-600 text-slate-800" : "bg-slate-100 text-slate-500 group-hover:bg-slate-200"
         }`}>
           {iconText ? (
             <span className="text-base leading-none">{iconText}</span>
@@ -147,13 +175,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <aside 
-      className={`relative flex flex-col transition-all duration-300 custom-dark-sidebar ${
+      className={`relative flex flex-col transition-all duration-300 light-sidebar ${
         collapsed ? "w-16" : "w-64"
       }`}
       style={{
-        background: "linear-gradient(180deg, #14b8a6 0%, #0da19c 50%, #0891b2 100%)",
-        borderLeft: "1px solid rgba(255, 255, 255, 0.15)",
-        borderRight: "1px solid rgba(255, 255, 255, 0.15)"
+        background: "#ffffff",
+        borderLeft: "1px solid #e2e8f0",
+        borderRight: "1px solid #e2e8f0"
       }}
     >
       {/* Visual Ambient Glow */}
@@ -165,24 +193,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
       />
 
       {/* Brand Header */}
-      <div className="p-3 border-b border-white/10 flex items-center justify-between gap-2 overflow-hidden">
+      <div className="p-3 border-b border-slate-200 flex items-center justify-between gap-2 overflow-hidden">
         <button 
           onClick={() => setCollapsed(!collapsed)}
           className="flex items-center gap-2.5 text-right hover:opacity-90 transition-opacity cursor-pointer flex-grow min-w-0"
           title={collapsed ? (currentLang === "ar" ? "توسيع القائمة الجانبية (Ctrl+B)" : "Expand Sidebar (Ctrl+B)") : (currentLang === "ar" ? "طي القائمة الجانبية (Ctrl+B)" : "Collapse Sidebar (Ctrl+B)")}
         >
           <div 
-            className="w-9 h-9 rounded-xl overflow-hidden shrink-0 shadow-lg border border-white/30 bg-white p-0.5 flex items-center justify-center"
+            className="w-9 h-9 rounded-xl overflow-hidden shrink-0 shadow-lg border border-slate-200 bg-white p-0.5 flex items-center justify-center"
           >
-            <img src="/icon.png" alt="برق كاشير" className="w-full h-full object-contain rounded-lg" />
+            <img src="/icon.png" alt="رواج" className="w-full h-full object-contain rounded-lg" />
           </div>
           {!collapsed && (
             <div className="leading-tight truncate text-right">
-              <span className="block text-sm font-black tracking-wide text-white">
-                برق كاشير
+              <span className="block text-sm font-black tracking-wide text-slate-800">
+                رواج
               </span>
-              <span className="block text-[8px] text-white/70 font-bold tracking-widest uppercase">
-                BARQ CASHIER
+              <span className="block text-[8px] text-slate-500 font-bold tracking-widest uppercase">
+                RAWAJ
               </span>
             </div>
           )}
@@ -193,7 +221,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button 
               type="button"
               onClick={onCloseMobile}
-              className="md:hidden text-white bg-red-600/80 hover:bg-red-600 shrink-0 p-1.5 rounded-lg cursor-pointer flex items-center gap-1 text-[10px] font-black border border-white/20 shadow-md"
+              className="md:hidden text-slate-800 bg-red-600 text-white shrink-0 p-1.5 rounded-lg cursor-pointer flex items-center gap-1 text-[10px] font-black"
               title={currentLang === "ar" ? "إغلاق القائمة" : "Close menu"}
             >
               <span>✕</span>
@@ -203,7 +231,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button 
             type="button"
             onClick={() => setCollapsed(!collapsed)} 
-            className="hidden md:flex text-white/70 hover:text-white shrink-0 p-1.5 rounded-lg hover:bg-white/15 cursor-pointer items-center justify-center transition-colors"
+            className="hidden md:flex text-slate-500 hover:text-slate-800 shrink-0 p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer items-center justify-center transition-colors"
             title={collapsed ? (currentLang === "ar" ? "توسيع القائمة الجانبية (Ctrl+B)" : "Expand Sidebar (Ctrl+B)") : (currentLang === "ar" ? "طي وتصغير القائمة (Ctrl+B)" : "Collapse Sidebar (Ctrl+B)")}
           >
             {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
@@ -212,9 +240,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Active Store Display */}
-      <div className="p-3 border-b border-white/10">
+      <div className="p-3 border-b border-slate-200">
         <div 
-          className="w-full flex items-center gap-3 bg-white/10 border border-white/20 p-2 rounded-xl text-white select-none text-right"
+          className="w-full flex items-center gap-3 bg-slate-50 border border-slate-200 p-2 rounded-xl text-slate-800 select-none text-right"
           title={phone ? `+966${phone}` : ""}
         >
           {storeLogo ? (
@@ -226,89 +254,75 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
           {!collapsed ? (
             <div className="flex-grow min-w-0">
-              <div className="text-xs font-black truncate text-white">{storeName}</div>
-              <div className="text-[10px] text-white/70 font-bold">{storeType}</div>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <div className="text-xs font-black truncate text-slate-800">{storeName}</div>
+                {(isSubscribed || isLifetime) && (
+                  <span
+                    title={currentLang === "ar" ? "اشتراك مُفعّل" : "Active subscription"}
+                    className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 text-white text-[9px] font-black shadow-sm"
+                  >
+                    <Crown size={9} className="fill-white" />
+                    PRO
+                  </span>
+                )}
+              </div>
+              <div className="text-[10px] text-slate-500 font-bold">{storeType}</div>
             </div>
           ) : (
             <div className="w-1.5" />
           )}
-          {!collapsed && <ChevronDown size={11} className="text-white/60 shrink-0" />}
+          {!collapsed && <ChevronDown size={11} className="text-slate-500 shrink-0" />}
         </div>
+
+        {!collapsed && !isSubscribed && !isLifetime && (
+          <button
+            type="button"
+            onClick={() => onNavigate("pricing_plans")}
+            className="mt-2 w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white text-[11px] font-black shadow-sm cursor-pointer transition-all"
+          >
+            <Sparkles size={12} />
+            {currentLang === "ar" ? "اشترك الآن" : "Subscribe Now"}
+          </button>
+        )}
       </div>
 
       {/* Navigation Groups */}
-      <div className="flex-grow overflow-y-auto px-2 py-3 space-y-4">
-        {/* Core modules */}
-        <div className="space-y-1 text-right">
-          {!collapsed && (
-            <span className="px-3 text-[10px] uppercase tracking-wider font-extrabold text-white/50 block mb-1">
-              {currentLang === "en" ? "MAIN" : currentLang === "fr" ? "PRINCIPAL" : currentLang === "de" ? "HAUPTMENÜ" : currentLang === "hi" ? "मुख्य मेनू" : currentLang === "es" ? "PRINCIPAL" : "الرئيسية"}
-            </span>
-          )}
-          {renderNavItem("pos")}
-          {hasWeightedProducts && renderNavItem("scale")}
-          {renderNavItem("suspended")}
-          {renderNavItem("active_shift")}
-        </div>
-
-        {/* Inventory / Reporting */}
-        <div className="space-y-1 text-right">
-          {!collapsed && (
-            <span className="px-3 text-[10px] uppercase tracking-wider font-extrabold text-white/50 block mb-1">
-              {currentLang === "en" ? "MANAGEMENT" : currentLang === "fr" ? "ADMINISTRATION" : currentLang === "de" ? "VERWALTUNG" : currentLang === "hi" ? "प्रबंधन" : currentLang === "es" ? "GESTIÓN" : "الإدارة"}
-            </span>
-          )}
-          {renderNavItem("inventory")}
-          {renderNavItem("reports")}
-        </div>
-
-        {/* HR */}
-        <div className="space-y-1 text-right">
-          {!collapsed && (
-            <span className="px-3 text-[10px] uppercase tracking-wider font-extrabold text-white/50 block mb-1">
-              {currentLang === "en" ? "HUMAN RESOURCES" : currentLang === "fr" ? "RÉSEAU HUMAIN" : currentLang === "de" ? "PERSONAL" : currentLang === "hi" ? "मानव संसाधन" : currentLang === "es" ? "PERSONAL" : "الموارد البشرية"}
-            </span>
-          )}
-          {renderNavItem("employees")}
-        </div>
-
-        {/* Finance */}
-        <div className="space-y-1 text-right">
-          {!collapsed && (
-            <span className="px-3 text-[10px] uppercase tracking-wider font-extrabold text-white/50 block mb-1">
-              {currentLang === "en" ? "FINANCIALS" : currentLang === "fr" ? "FINANCE ET COMPTES" : currentLang === "de" ? "FINANZEN" : currentLang === "hi" ? "वित्त और ऋण" : currentLang === "es" ? "FINANZAS" : "المالية والذمم"}
-            </span>
-          )}
-          {renderNavItem("suppliers")}
-          {renderNavItem("unified_payments")}
-          {renderNavItem("debts")}
-          {renderNavItem("cashbox")}
-        </div>
-
-        {/* System Settings */}
-        <div className="space-y-1 text-right">
-          {!collapsed && (
-            <span className="px-3 text-[10px] uppercase tracking-wider font-extrabold text-white/50 block mb-1">
-              {currentLang === "en" ? "SYSTEM" : currentLang === "fr" ? "SYSTÈME" : currentLang === "de" ? "SYSTEM" : currentLang === "hi" ? "प्रणाली" : currentLang === "es" ? "SISTEMA" : "النظام"}
-            </span>
-          )}
-          {renderNavItem("settings")}
-          {renderNavItem("support")}
-        </div>
+      <div className="flex-grow overflow-y-auto px-2 py-3 space-y-1">
+        {(isManager ? allHubsCombined() : hubsFor(storeType)).map((h) => {
+          const pages = h.pages.filter((k) => (allowedPages === null || allowedPages === undefined || canAccess(allowedPages, k)) && (k !== "scale" || hasWeightedProducts));
+          if (pages.length === 0) return null;
+          const isActive = h.pages.includes(activePage);
+          const Icon = (defaultLabels[h.icon] || defaultLabels.pos).icon;
+          const name = currentLang === "ar" ? h.ar : h.en;
+          return (
+            <button
+              key={h.key}
+              onClick={() => onNavigate(pages.includes(activePage) ? activePage : pages[0])}
+              title={name}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-200 group text-right cursor-pointer ${isActive ? "font-extrabold active-sidebar-item" : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"}`}
+              style={isActive ? { background: "#f0fdfa", color: "#0f766e", borderRight: "3px solid #0d9488" } : {}}
+            >
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-all ${isActive ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-500 group-hover:bg-slate-200"}`}>
+                <Icon size={18} />
+              </div>
+              {!collapsed && <span className="text-xs font-bold truncate">{name}</span>}
+            </button>
+          );
+        })}
       </div>
 
       {/* User Information Footer */}
-      <div className="p-2 border-t border-white/10 mt-auto bg-black/10">
-        <div className="flex items-center gap-2 p-1.5 bg-white/10 rounded-xl border border-white/20 overflow-hidden">
+      <div className="p-2 border-t border-slate-200 mt-auto bg-slate-50">
+        <div onClick={onOpenAccess} title="تبديل المستخدم والصلاحيات" className={`flex items-center gap-2 p-1.5 bg-slate-50 rounded-xl border border-slate-200 overflow-hidden ${onOpenAccess ? "cursor-pointer hover:bg-slate-100" : ""}`}>
           <div 
-            className="w-7 h-7 rounded-lg bg-white/20 flex items-center justify-center shrink-0 font-extrabold text-[12px] text-white"
+            className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center shrink-0 font-extrabold text-[12px] text-slate-800"
           >
             {cashierName ? cashierName.charAt(0) : "M"}
           </div>
           {!collapsed && (
             <div className="flex-grow min-w-0 text-right leading-tight">
-              <div className="text-[11px] font-bold text-white truncate">{cashierName}</div>
-              <div className="text-[9px] text-white/60 font-medium">{currentLang === "en" ? "System Admin" : currentLang === "fr" ? "Admin Système" : currentLang === "de" ? "Systemadministrator" : currentLang === "hi" ? "सिستم प्रशासक" : currentLang === "es" ? "Administrador" : "مسؤول النظام"}</div>
+              <div className="text-[11px] font-bold text-slate-800 truncate">{userLabel || cashierName}</div>
+              <div className="text-[9px] text-slate-500 font-medium">{currentLang === "en" ? "System Admin" : currentLang === "fr" ? "Admin Système" : currentLang === "de" ? "Systemadministrator" : currentLang === "hi" ? "सिستم प्रशासक" : currentLang === "es" ? "Administrador" : "مسؤول النظام"}</div>
             </div>
           )}
         </div>
@@ -336,10 +350,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {onOpenBackupModal && (
           <button
             onClick={onOpenBackupModal}
-            className="w-full mt-2 bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/40 py-1.5 px-3 rounded-lg text-blue-100 font-bold text-[11px] flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer shadow-xs"
+            className="hidden w-full mt-2 bg-white hover:bg-slate-50 border border-slate-200 py-1.5 px-3 rounded-lg text-slate-700 font-bold text-[11px] flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer shadow-xs"
             title={currentLang === "ar" ? "النسخ الاحتياطي واستعادة البيانات والترحيل البرمجي" : "Backup & Restore Data"}
           >
-            <Database size={13} className="text-blue-300" />
+            <Database size={13} className="text-slate-500" />
             {!collapsed && <span>{currentLang === "ar" ? "النسخ الاحتياطي والترحيل 📦" : "Backup & Restore 📦"}</span>}
           </button>
         )}
@@ -347,18 +361,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {onOpenPrivacyModal && (
           <button
             onClick={onOpenPrivacyModal}
-            className="w-full mt-1.5 bg-white/10 hover:bg-white/20 border border-white/20 py-1.5 px-3 rounded-lg text-white font-bold text-[11px] flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer"
+            className="w-full mt-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 py-1.5 px-3 rounded-lg text-slate-800 font-bold text-[11px] flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer"
           >
-            <ShieldCheck size={13} className="text-emerald-300" />
+            <ShieldCheck size={13} className="text-emerald-600" />
             {!collapsed && <span>{currentLang === "ar" ? "سياسة الخصوصية" : "Privacy Policy"}</span>}
           </button>
         )}
 
         <button
           onClick={onLogout}
-          className="w-full mt-1.5 bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 hover:border-red-500/60 py-1.5 px-3 rounded-lg text-red-100 font-extrabold text-xs flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer sidebar-logout-btn"
+          className="w-full mt-1.5 bg-white hover:bg-red-50 border border-red-200 py-1.5 px-3 rounded-lg text-red-700 font-extrabold text-xs flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer sidebar-logout-btn"
         >
-          <LogOut size={13} className="text-red-200" />
+          <LogOut size={13} className="text-red-600" />
           {!collapsed && <span>{t.logout}</span>}
         </button>
       </div>

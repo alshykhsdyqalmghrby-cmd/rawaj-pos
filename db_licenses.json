@@ -1,0 +1,82 @@
+[
+  {
+    "code": "BARQ-LIFE-2026-VIP9",
+    "duration": "lifetime",
+    "durationLabelAr": "ترخيص مدى الحياة للأبد ♾️ (مفتوح دائماً)",
+    "durationLabelEn": "Lifetime License (Permanent)",
+    "durationDays": 0,
+    "createdAt": "2026-07-02T15:45:00.000Z",
+    "createdBy": "متجر برق الرئيسي (01003444138)",
+    "status": "redeemed",
+    "note": "كود ترخيص رسمي مدى الحياة معتمد لمتجر برق الرئيسي وجميع المتاجر",
+    "redeemedAt": "2026-10-27T13:42:01.156Z",
+    "redeemedByPhone": "01003444138",
+    "redeemedByStoreName": "متجر برق الرئيسي"
+  },
+  {
+    "code": "BARQ-LIFE-2026",
+    "duration": "lifetime",
+    "durationLabelAr": "ترخيص مدى الحياة للأبد ♾️ (مفتوح دائماً)",
+    "durationLabelEn": "Lifetime License (Permanent)",
+    "durationDays": 0,
+    "createdAt": "2026-07-02T15:45:00.000Z",
+    "createdBy": "متجر برق الرئيسي (01003444138)",
+    "status": "active",
+    "note": "كود تفعيل شامل مدى الحياة"
+  },
+  {
+    "code": "BARQ-LIFE-9999-2026",
+    "duration": "lifetime",
+    "durationLabelAr": "ترخيص مدى الحياة للأبد ♾️ (مفتوح دائماً)",
+    "durationLabelEn": "Lifetime License (Permanent)",
+    "durationDays": 0,
+    "createdAt": "2026-07-02T15:45:00.000Z",
+    "createdBy": "متجر برق الرئيسي (01003444138)",
+    "status": "active",
+    "note": "كود تفعيل فوري معتمد"
+  },
+  {
+    "code": "BARQ-1YR-2026-GOLD",
+    "duration": "1year",
+    "durationLabelAr": "ترخيص سنة كاملة (365 يوماً)",
+    "durationLabelEn": "1 Year Full License",
+    "durationDays": 365,
+    "createdAt": "2026-07-02T15:45:00.000Z",
+    "createdBy": "متجر برق الرئيسي (01003444138)",
+    "status": "active",
+    "note": "ترخيص سنة كاملة"
+  },
+  {
+    "code": "BARQ-6MO-2026-PRO",
+    "duration": "6months",
+    "durationLabelAr": "ترخيص 6 أشهر (180 يوماً)",
+    "durationLabelEn": "6 Months License",
+    "durationDays": 180,
+    "createdAt": "2026-10-25T10:00:00.000Z",
+    "createdBy": "متجر برق الرئيسي (01003444138)",
+    "status": "active",
+    "note": "ترخيص رسمي نصف سنوي"
+  },
+  {
+    "code": "BARQ-3MO-2026-QUAR",
+    "duration": "3months",
+    "durationLabelAr": "ترخيص 3 أشهر (90 يوماً)",
+    "durationLabelEn": "3 Months License",
+    "durationDays": 90,
+    "createdAt": "2026-10-25T10:00:00.000Z",
+    "createdBy": "متجر برق الرئيسي (01003444138)",
+    "status": "active",
+    "note": "ترخيص رسمي 3 أشهر"
+  },
+  {
+    "code": "BARQ-1MO-2026-MNT",
+    "duration": "1month",
+    "durationLabelAr": "ترخيص شهر واحد (30 يوماً)",
+    "durationLabelEn": "1 Month License",
+    "durationDays": 30,
+    "createdAt": "2026-10-25T10:00:00.000Z",
+    "createdBy": "متجر برق الرئيسي (01003444138)",
+    "status": "active",
+    "note": "ترخيص رسمي شهر واحد"
+  }
+]

@@ -104,7 +104,7 @@ export const HuaweiPurchaseButton: React.FC<HuaweiPurchaseButtonProps> = ({
         id="btn-huawei-purchase-15usd"
         disabled={loading}
         onClick={makePurchase}
-        className={`w-full py-4 px-5 font-black rounded-2xl text-sm transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer bg-gradient-to-r from-[#0da19c] via-teal-600 to-emerald-700 text-white hover:brightness-105 active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed ${className}`}
+        className={`w-full py-4 px-5 font-black rounded-2xl text-sm transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer bg-gradient-to-r from-[#2f8a7d] via-teal-600 to-emerald-700 text-white hover:brightness-105 active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed ${className}`}
       >
         {loading ? (
           <>

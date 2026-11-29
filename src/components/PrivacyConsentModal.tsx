@@ -75,7 +75,7 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
             {isAr ? "سياسة الخصوصية وشروط الاستخدام" : "Privacy Policy & Terms of Use"}
           </h2>
           <p className="text-xs font-bold text-teal-700 bg-teal-50 px-3 py-1 rounded-full border border-teal-100">
-            {isAr ? "تطبيق: برق كاشير | المطور: SEDIK MAHMOUD" : "App: BARQ Cashier | Developer: SEDIK MAHMOUD"}
+            {isAr ? "تطبيق: رواج | المطور: SEDIK MAHMOUD" : "App: Rawaj | Developer: SEDIK MAHMOUD"}
           </p>
         </div>
 
@@ -84,8 +84,8 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
           <div className="bg-gradient-to-r from-teal-50 to-emerald-50 border border-teal-200 rounded-2xl p-4 text-xs font-medium leading-relaxed text-neutral-700 space-y-2 shrink-0">
             <p className="font-bold text-teal-950 text-center">
               {isAr 
-                ? "مرحباً بك في تطبيق برق كاشير. يرجى القراءة والموافقة على سياسة الخصوصية وشروط الاستخدام للمتابعة."
-                : "Welcome to BARQ Cashier. Please read and accept the Privacy Policy and Terms of Use to continue."}
+                ? "مرحباً بك في تطبيق رواج. يرجى القراءة والموافقة على سياسة الخصوصية وشروط الاستخدام للمتابعة."
+                : "Welcome to Rawaj. Please read and accept the Privacy Policy and Terms of Use to continue."}
             </p>
             <p className="text-neutral-600 text-center text-[11px]">
               {isAr
@@ -100,19 +100,19 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
           
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-teal-800 font-black text-sm border-b border-neutral-200 pb-2">
-              <Lock size={16} className="text-[#0da19c]" />
+              <Lock size={16} className="text-[#2f8a7d]" />
               <span>{isAr ? "1. حماية وتأمين البيانات" : "1. Data Protection & Security"}</span>
             </div>
             <p>
               {isAr 
-                ? "يلتزم تطبيق 'برق كاشير' (المطور: SEDIK MAHMOUD) بالحفاظ على سرية وخصوصية كافة معلومات المستخدم والبيانات التجارية المحفوظة للنظام. نستخدم تقنيات التشفير الحديثة لضمان أمان سجلات الفواتير والمنتجات والحسابات."
-                : "BARQ Cashier app (Developer: SEDIK MAHMOUD) is committed to preserving the privacy of all user and business data. Modern encryption methods are applied to safeguard invoices, products, and account records."}
+                ? "يلتزم تطبيق 'رواج' (المطور: SEDIK MAHMOUD) بالحفاظ على سرية وخصوصية كافة معلومات المستخدم والبيانات التجارية المحفوظة للنظام. نستخدم تقنيات التشفير الحديثة لضمان أمان سجلات الفواتير والمنتجات والحسابات."
+                : "Rawaj app (Developer: SEDIK MAHMOUD) is committed to preserving the privacy of all user and business data. Modern encryption methods are applied to safeguard invoices, products, and account records."}
             </p>
           </div>
 
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-teal-800 font-black text-sm border-b border-neutral-200 pb-2">
-              <Database size={16} className="text-[#0da19c]" />
+              <Database size={16} className="text-[#2f8a7d]" />
               <span>{isAr ? "2. البيانات المجمعة والمستخدمة" : "2. Data Collected & Used"}</span>
             </div>
             <ul className="list-disc list-inside space-y-1.5 text-neutral-600">
@@ -124,7 +124,7 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
 
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-teal-800 font-black text-sm border-b border-neutral-200 pb-2">
-              <Smartphone size={16} className="text-[#0da19c]" />
+              <Smartphone size={16} className="text-[#2f8a7d]" />
               <span>{isAr ? "3. أذونات الجهاز المطلوب استخدامها" : "3. Required Device Permissions"}</span>
             </div>
             <p>
@@ -136,7 +136,7 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
 
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-teal-800 font-black text-sm border-b border-neutral-200 pb-2">
-              <Mail size={16} className="text-[#0da19c]" />
+              <Mail size={16} className="text-[#2f8a7d]" />
               <span>{isAr ? "4. حقوق المستخدم والتواصل" : "4. User Rights & Contact"}</span>
             </div>
             <p>
@@ -154,7 +154,7 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
             href={PRIVACY_POLICY_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-[#0da19c] font-black hover:underline"
+            className="inline-flex items-center gap-1.5 text-[#2f8a7d] font-black hover:underline"
           >
             <FileText size={14} />
             <span>{isAr ? "رابط سياسة الخصوصية بالموقع الخارجي" : "External Privacy Policy Web Link"}</span>
@@ -162,7 +162,7 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
           </a>
 
           <span className="text-[10px] text-neutral-400 font-bold">
-            {isAr ? "الإصدار 1.0.8 | برق كاشير" : "v1.0.8 | BARQ Cashier"}
+            {isAr ? "الإصدار 1.0.8 | رواج" : "v1.0.8 | Rawaj"}
           </span>
         </div>
 

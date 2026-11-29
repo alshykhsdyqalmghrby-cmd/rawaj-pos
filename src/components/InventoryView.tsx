@@ -715,6 +715,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     return list;
   }, [activeProducts, q, catFilter, statusFilter, sortField, lowStockAlertLimit]);
 
+  const [rowLimit, setRowLimit] = useState(100);
+  useEffect(() => { setRowLimit(100); }, [q, catFilter, statusFilter, sortField]);
+  const visibleRows = useMemo(() => filteredProducts.slice(0, rowLimit), [filteredProducts, rowLimit]);
+
   const stats = useMemo(() => {
     const total = activeProducts.length;
     const value = activeProducts.reduce((sum, p) => sum + (p.cost || 0) * p.qty, 0);
@@ -757,136 +761,65 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       
       {/* Toast Feedback Banners */}
       {scanToast && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[10000] bg-emerald-950/90 border border-emerald-500/60 text-emerald-200 px-4 py-2.5 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs font-black animate-bounce no-print">
-          <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[10000] bg-emerald-950/90 border border-emerald-500/60 text-emerald-600 px-4 py-2.5 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs font-black animate-bounce no-print">
+          <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
           <span>{scanToast}</span>
         </div>
       )}
 
       {scanError && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[10000] bg-rose-950/90 border border-rose-500/60 text-rose-200 px-4 py-2.5 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs font-black animate-shake no-print">
-          <AlertCircle size={16} className="text-rose-400 shrink-0" />
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[10000] bg-rose-950/90 border border-rose-500/60 text-rose-600 px-4 py-2.5 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs font-black animate-shake no-print">
+          <AlertCircle size={16} className="text-rose-600 shrink-0" />
           <span>{scanError}</span>
-          <button type="button" onClick={() => setScanError(null)} className="text-rose-400 hover:text-white mr-1">
+          <button type="button" onClick={() => setScanError(null)} className="text-rose-600 hover:text-slate-800 mr-1">
             <X size={14} />
           </button>
         </div>
       )}
 
       {/* Title section */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0">
-        <div>
-          <h2 className="text-xl font-black bg-gradient-to-l from-white to-neutral-250 bg-clip-text text-transparent">
-            {t.title}
-          </h2>
-          <p className="text-[11px] text-neutral-500 mt-1">{t.subTitle}</p>
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 shrink-0">
+        <div className="min-w-0">
+          <h2 className="text-xl font-black text-slate-800">{t.title}</h2>
+          <p className="text-xs text-slate-500 mt-1 font-bold">{t.subTitle}</p>
         </div>
         <div className="flex gap-2 flex-wrap items-center">
-          {onNavigate && (
-            <button
-              onClick={() => onNavigate("pos")}
-              className="flex items-center gap-1.5 px-3 py-2 bg-neutral-900 hover:bg-neutral-850 border border-neutral-850 rounded-xl text-xs text-neutral-350 cursor-pointer transition-all active:scale-95"
-            >
-              {currentLang === "ar" ? <ArrowRight size={14} /> : <ArrowLeft size={14} />}
-              <span>{currentLang === "ar" ? "الرئيسية" : "Home"}</span>
-            </button>
-          )}
-
-          {/* BULK IMPORT FROM EXCEL BUTTON */}
-          <button
-            type="button"
-            onClick={() => setIsExcelImportModalOpen(true)}
-            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-black px-3.5 py-2.5 rounded-xl text-xs shadow-md shadow-emerald-600/20 cursor-pointer transition-all active:scale-95"
-            title={lang === "ar" ? "استيراد كتالوج كامل من ملف إكسل (.xlsx أو .csv) يدعم أكثر من 1000 منتج دفعة واحدة" : "Bulk import products from Excel file"}
-          >
-            <FileSpreadsheet size={15} />
-            <span>{lang === "ar" ? "استيراد من إكسل 📥" : "Import Excel 📥"}</span>
+          <button type="button" onClick={openAdd} className="flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white font-black px-4 py-2.5 rounded-xl text-xs shadow-sm cursor-pointer transition-all active:scale-95">
+            <PlusCircle size={16} /><span>{t.addProduct}</span>
           </button>
-
-          {/* EXCEL DIRECT EXPORT BUTTON */}
-          <button
-            type="button"
-            onClick={() => exportProductsToExcel(products, storeName || "المتجر", currency)}
-            className="flex items-center gap-2 bg-teal-600 hover:bg-teal-500 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95"
-            title={lang === "ar" ? "تصدير كافة المنتجات بأسعارها والمخزون في ملف إكسل رسمي (.xlsx)" : "Export products to Excel file"}
-          >
-            <FileDown size={15} />
-            <span>{lang === "ar" ? "تصدير لإكسل 📗" : "Export Excel 📗"}</span>
+          <button type="button" onClick={() => openAdd()} title={lang === "ar" ? "افتح الكاميرا لمسح باركود المنتج" : "Scan a barcode"} className="flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-black px-3.5 py-2.5 rounded-xl text-xs cursor-pointer transition-all active:scale-95">
+            <Camera size={15} /><span>{lang === "ar" ? "مسح بالكاميرا" : "Scan"}</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              openAdd();
-            }}
-            className="flex items-center gap-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 font-black px-3.5 py-2.5 rounded-xl text-xs cursor-pointer transition-all active:scale-97"
-            title={lang === "ar" ? "فتح النافذة مع تشغيل الكاميرا مباشرة لمسح باركود المنتج" : "Scan product barcode with camera to add"}
-          >
-            <Camera size={15} className="animate-pulse" />
-            <span>{lang === "ar" ? "مسح كود 📷" : "Scan Code"}</span>
+          <button type="button" onClick={() => setIsExcelImportModalOpen(true)} title={lang === "ar" ? "استيراد كتالوج كامل من ملف إكسل أو CSV" : "Bulk import from Excel"} className="flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-black px-3.5 py-2.5 rounded-xl text-xs cursor-pointer transition-all active:scale-95">
+            <FileSpreadsheet size={15} className="text-emerald-600" /><span>{lang === "ar" ? "استيراد" : "Import"}</span>
           </button>
-          
-          <button
-            type="button"
-            onClick={openAdd}
-            className="flex items-center gap-2 bg-gradient-to-r from-brand-primary to-brand-secondary text-white font-black px-4 py-2.5 rounded-xl text-xs hover:brightness-105 active:scale-97 cursor-pointer transition-all shadow-md"
-          >
-            <PlusCircle size={15} />
-            <span>{t.addProduct}</span>
+          <button type="button" onClick={() => exportProductsToExcel(products, storeName || "المتجر", currency)} title={lang === "ar" ? "تصدير كل المنتجات إلى إكسل" : "Export to Excel"} className="flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-black px-3.5 py-2.5 rounded-xl text-xs cursor-pointer transition-all active:scale-95">
+            <FileDown size={15} className="text-teal-600" /><span>{lang === "ar" ? "تصدير" : "Export"}</span>
           </button>
         </div>
       </div>
 
-      {/* Analytics stats metrics row grid with icons */}
+      {/* Analytics stats: low / out cards filter the table when clicked */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
-        <div className="bg-bg-card border border-neutral-900 duration-150 p-4 rounded-2xl flex items-center justify-between">
-          <div>
-            <span className="text-[10px] text-neutral-500 block mb-0.5 font-bold">{t.totalProducts}</span>
-            <span className="text-2xl font-black text-orange-500">{stats.total}</span>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-500">
-            <Boxes className="w-5 h-5" />
-          </div>
-        </div>
-        
-        <div className="bg-bg-card border border-neutral-900 duration-150 p-4 rounded-2xl flex items-center justify-between">
-          <div>
-            <span className="text-[10px] text-neutral-500 block mb-0.5 font-bold">{t.totalValue}</span>
-            <span className="text-2xl font-black text-amber-400">{stats.value.toFixed(0)} <span className="text-xs">{currency}</span></span>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
-            <Sparkles className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className={`transition-all duration-300 p-4 rounded-2xl border flex items-center justify-between ${
-          stats.low > 0 
-            ? "bg-amber-950/20 border-amber-500/70 shadow-[0_0_15px_rgba(245,158,11,0.15)] animate-pulse" 
-            : "bg-bg-card border-neutral-900"
-        }`}>
-          <div>
-            <span className="text-[10px] text-neutral-500 block mb-0.5 font-bold flex items-center gap-1.5">
-              <span className={stats.low > 0 ? "text-amber-400" : ""}>{t.lowStock}</span>
-              {stats.low > 0 && <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />}
-            </span>
-            <span className={`text-2xl font-black ${stats.low > 0 ? "text-amber-400" : "text-amber-400/70"}`}>{stats.low}</span>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
-            <AlertCircle className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-bg-card border border-neutral-900 duration-150 p-4 rounded-2xl flex items-center justify-between">
-          <div>
-            <span className="text-[10px] text-neutral-500 block mb-0.5 font-bold flex items-center gap-1">
-              <span>{t.outOfStock}</span>
-            </span>
-            <span className="text-2xl font-black text-red-500">{stats.out}</span>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-500">
-            <Trash2 className="w-5 h-5" />
-          </div>
-        </div>
+        {([
+          { label: t.totalProducts, value: String(stats.total), tone: "text-slate-800", chip: "bg-slate-100 text-slate-600", Icon: Boxes, filter: "" },
+          { label: t.totalValue, value: `${Math.round(stats.value).toLocaleString("en-US")} ${currency}`, tone: "text-teal-700", chip: "bg-teal-50 text-teal-600", Icon: Sparkles, filter: null },
+          { label: t.lowStock, value: String(stats.low), tone: stats.low > 0 ? "text-amber-600" : "text-slate-800", chip: "bg-amber-50 text-amber-600", Icon: AlertCircle, filter: "low" },
+          { label: t.outOfStock, value: String(stats.out), tone: stats.out > 0 ? "text-rose-600" : "text-slate-800", chip: "bg-rose-50 text-rose-600", Icon: Trash2, filter: "out" }
+        ] as const).map((c, i) => {
+          const clickable = c.filter !== null;
+          const active = clickable && statusFilter === c.filter && c.filter !== "";
+          return (
+            <button key={i} type="button" disabled={!clickable} onClick={() => clickable && setStatusFilter(active ? "" : (c.filter as string))}
+              className={`text-start bg-white border rounded-2xl px-4 py-3.5 flex items-center justify-between transition-all ${clickable ? "cursor-pointer hover:shadow-sm hover:border-slate-300" : "cursor-default"} ${active ? "border-teal-500 ring-2 ring-teal-500/20" : "border-slate-200"}`}>
+              <div className="min-w-0">
+                <span className="text-[11px] text-slate-500 block mb-1 font-bold truncate">{c.label}</span>
+                <span className={`text-2xl font-black break-words ${c.tone}`}>{c.value}</span>
+              </div>
+              <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${c.chip}`}><c.Icon className="w-5 h-5" /></span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Expiry Warning Alerts Banner */}
@@ -895,10 +828,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           <div className="flex items-center gap-2.5">
             <span className="text-xl">⚠️</span>
             <div className="text-start sm:text-left">
-              <span className="block text-xs font-black text-amber-200">
+              <span className="block text-xs font-black text-amber-600">
                 {currentLang === "ar" ? "تنبيه صلاحية المنتجات والمواد" : "Product Expiry Warning Alert"}
               </span>
-              <span className="block text-[10px] text-neutral-400 mt-0.5 leading-relaxed">
+              <span className="block text-[10px] text-slate-600 mt-0.5 leading-relaxed">
                 {currentLang === "ar" 
                   ? `هناك عدد (${stats.expiredCount}) منتجات منتهية الصلاحية تماماً، وعدد (${stats.warningCount}) منتجات تقترب من تاريخ انتهاء الصلاحية المخطط له.`
                   : `There are (${stats.expiredCount}) fully expired products, and (${stats.warningCount}) products approaching their scheduled expiry dates.`}
@@ -910,7 +843,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             onClick={() => {
               setStatusFilter("expired");
             }}
-            className="text-[10px] bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-extrabold border border-amber-500/20 rounded-xl px-3 py-1.5 transition-all self-end sm:self-auto cursor-pointer"
+            className="text-[10px] bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 font-extrabold border border-amber-500/20 rounded-xl px-3 py-1.5 transition-all self-end sm:self-auto cursor-pointer"
           >
             {currentLang === "ar" ? "تصفية المنتجات المنتهية 🔍" : "Filter Expired Items 🔍"}
           </button>
@@ -989,22 +922,22 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
         {/* Live Search Camera Viewfinder Overlay */}
         {isSearchCameraOpen && (
-          <div className="bg-slate-950 border-2 border-amber-500/50 rounded-2xl p-3 space-y-2 relative animate-fade-in text-white">
+          <div className="bg-white border-2 border-amber-500/50 rounded-2xl p-3 space-y-2 relative animate-fade-in text-slate-800">
             <div className="flex justify-between items-center text-xs">
-              <span className="font-bold text-amber-400 flex items-center gap-1.5">
+              <span className="font-bold text-amber-600 flex items-center gap-1.5">
                 <Camera size={14} className="animate-pulse" />
                 <span>{lang === "ar" ? "مسح باركود بالكميرة للبحث عن المنتج بالمخزون" : "Scan product barcode with camera to filter inventory"}</span>
               </span>
               <button
                 type="button"
                 onClick={() => setIsSearchCameraOpen(false)}
-                className="text-neutral-400 hover:text-white bg-neutral-900 p-1 rounded-lg border border-neutral-800"
+                className="text-slate-600 hover:text-slate-800 bg-slate-50 p-1 rounded-lg border border-slate-200"
               >
                 <X size={14} />
               </button>
             </div>
 
-            <div className="relative w-full aspect-[21/9] sm:aspect-[24/8] max-h-44 rounded-xl bg-black border border-neutral-800 overflow-hidden flex items-center justify-center">
+            <div className="relative w-full aspect-[21/9] sm:aspect-[24/8] max-h-44 rounded-xl bg-black border border-slate-200 overflow-hidden flex items-center justify-center">
               <div id="reader-container-inventory-search" className="w-full h-full" />
               <div className="absolute inset-0 pointer-events-none border-2 border-amber-500/30 rounded-xl flex items-center justify-center">
                 <div className="w-56 h-20 border-2 border-amber-400 rounded-lg shadow-[0_0_15px_rgba(245,158,11,0.4)] animate-pulse flex items-center justify-center">
@@ -1012,7 +945,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 </div>
               </div>
             </div>
-            <p className="text-[10px] text-slate-400 text-center font-bold">
+            <p className="text-[10px] text-slate-600 text-center font-bold">
               {lang === "ar" ? "وجه كاميرا الهاتف أو الكمبيوتر نحو الباركود لفلترة قائمة المخزون تلقائياً" : "Point camera at product code to filter inventory automatically"}
             </p>
           </div>
@@ -1033,7 +966,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               <button
                 type="button"
                 onClick={openAdd}
-                className="bg-brand-primary text-white border border-brand-primary/30 px-6 py-2.5 rounded-xl text-xs font-bold cursor-pointer hover:bg-brand-primary/90 transition-all text-center animate-none"
+                className="bg-brand-primary text-slate-800 border border-brand-primary/30 px-6 py-2.5 rounded-xl text-xs font-bold cursor-pointer hover:bg-brand-primary/90 transition-all text-center animate-none"
               >
                 {t.addManual}
               </button>
@@ -1043,7 +976,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           <div className="flex-grow overflow-auto">
             <table className={`w-full text-xs ${currentLang === "ar" ? "text-right" : "text-left"}`}>
               <thead>
-                <tr className="bg-slate-100 border-b border-slate-200 text-slate-800 text-xs font-black">
+                <tr className="bg-slate-50 sticky top-0 z-10 border-b border-slate-200 text-slate-800 text-xs font-black">
                   <th className="p-3.5">{t.thProduct}</th>
                   <th className="p-3.5">{t.thBarcode}</th>
                   <th className="p-3.5">{t.thCategory}</th>
@@ -1055,7 +988,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filteredProducts.map((p) => {
+                {visibleRows.map((p) => {
                   const stat = stockStatus(p);
                   const tc = p.taxClassId ? taxClasses.find((tcVal) => tcVal.id === p.taxClassId) : null;
                   return (
@@ -1151,6 +1084,13 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     </tr>
                   );
                 })}
+                {filteredProducts.length > visibleRows.length && (
+                  <tr><td colSpan={12} className="p-3 text-center">
+                    <button type="button" onClick={() => setRowLimit((n) => n + 200)} className="px-4 py-2 rounded-xl border border-dashed border-slate-400 text-xs font-black cursor-pointer hover:bg-slate-100">
+                      عرض المزيد ({filteredProducts.length - visibleRows.length} منتج متبقٍ)
+                    </button>
+                  </td></tr>
+                )}
               </tbody>
             </table>
           </div>

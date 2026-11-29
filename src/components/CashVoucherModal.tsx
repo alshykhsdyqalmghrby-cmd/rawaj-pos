@@ -47,7 +47,7 @@ export const CashVoucherModal: React.FC<CashVoucherModalProps> = ({
   transaction,
   statementTransactions = [],
   mode = "single",
-  storeName = "برق كاشير",
+  storeName = "رواج",
   storeVat = "",
   storeAddress = "",
   logoUrl = "",
@@ -96,7 +96,7 @@ export const CashVoucherModal: React.FC<CashVoucherModalProps> = ({
         dir={isRtl ? "rtl" : "ltr"}
       >
         {/* Modal Action Header (Screen only) */}
-        <div className="p-4 bg-slate-900 text-white flex justify-between items-center no-print">
+        <div className="p-4 bg-slate-50 text-slate-800 flex justify-between items-center no-print">
           <div className="flex items-center gap-2.5">
             <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${isInflow ? "bg-emerald-500/20 text-emerald-400" : "bg-rose-500/20 text-rose-400"}`}>
               {mode === "single" ? (
@@ -106,10 +106,10 @@ export const CashVoucherModal: React.FC<CashVoucherModalProps> = ({
               )}
             </div>
             <div>
-              <h3 className="font-black text-sm text-white">
+              <h3 className="font-black text-sm text-slate-800">
                 {mode === "single" ? voucherTitle : (isRtl ? "كشف حركة الخزينة الشامل" : "Cash Movement Statement")}
               </h3>
-              <p className="text-[10px] text-slate-400">
+              <p className="text-[10px] text-slate-600">
                 {mode === "single" ? voucherSubTitle : (isRtl ? `الفترة المحددة: ${periodLabel}` : `Period: ${periodLabel}`)}
               </p>
             </div>
@@ -119,7 +119,7 @@ export const CashVoucherModal: React.FC<CashVoucherModalProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="bg-brand-primary hover:bg-brand-primary/90 text-white text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
+              className="bg-brand-primary hover:bg-brand-primary/90 text-slate-800 text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
             >
               <Printer size={15} />
               <span>{isRtl ? "طباعة فورية" : "Print Now"}</span>
@@ -127,7 +127,7 @@ export const CashVoucherModal: React.FC<CashVoucherModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="text-slate-400 hover:text-white p-2 rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
+              className="text-slate-600 hover:text-slate-800 p-2 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
             >
               <X size={18} />
             </button>
@@ -146,7 +146,7 @@ export const CashVoucherModal: React.FC<CashVoucherModalProps> = ({
               {logoUrl ? (
                 <img src={logoUrl} alt={storeName} className="h-12 max-w-[140px] mx-auto object-contain mb-2" />
               ) : (
-                <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center font-black text-lg mx-auto mb-2 shadow-xs">
+                <div className="w-10 h-10 rounded-xl bg-slate-50 text-slate-800 flex items-center justify-center font-black text-lg mx-auto mb-2 shadow-xs">
                   ⚡
                 </div>
               )}
@@ -253,7 +253,7 @@ export const CashVoucherModal: React.FC<CashVoucherModalProps> = ({
                   </div>
 
                   <div className="text-center mt-6 text-[9px] text-slate-500 font-bold">
-                    <span>{isRtl ? "نظام برق كاشير لإدارة نقاط البيع والمالية" : "BARQ CASHIER - Official POS Slip"}</span>
+                    <span>{isRtl ? "نظام رواج لإدارة نقاط البيع والمالية" : "RAWAJ - Official POS Slip"}</span>
                   </div>
                 </div>
               </div>
@@ -283,8 +283,8 @@ export const CashVoucherModal: React.FC<CashVoucherModalProps> = ({
                     <span className="text-[10px] text-blue-800 block">{isRtl ? "مبيعات شبكة/بنكية:" : "Card & Bank:"}</span>
                     <span className="text-base font-black text-blue-950 font-mono">+{totalBank.toFixed(2)} {translatedCurrency}</span>
                   </div>
-                  <div className="p-2 bg-slate-900 text-white rounded-lg">
-                    <span className="text-[10px] text-slate-300 block">{isRtl ? "صافي رصيد الصندوق:" : "Net Cash Balance:"}</span>
+                  <div className="p-2 bg-slate-50 text-slate-800 rounded-lg">
+                    <span className="text-[10px] text-slate-600 block">{isRtl ? "صافي رصيد الصندوق:" : "Net Cash Balance:"}</span>
                     <span className="text-base font-black font-mono">{netBalance.toFixed(2)} {translatedCurrency}</span>
                   </div>
                 </div>
@@ -357,7 +357,7 @@ export const CashVoucherModal: React.FC<CashVoucherModalProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="bg-brand-primary hover:bg-brand-primary/90 text-white text-xs font-black px-5 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
+              className="bg-brand-primary hover:bg-brand-primary/90 text-slate-800 text-xs font-black px-5 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
             >
               <Printer size={15} />
               <span>{isRtl ? "طباعة السند" : "Print Voucher"}</span>

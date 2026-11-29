@@ -187,7 +187,7 @@ export async function scanAndConnectBluetoothPrinter(
           { namePrefix: "MPT" },
           { namePrefix: "XP" },
           { namePrefix: "BT" },
-          { namePrefix: "Barq" },
+          { namePrefix: "Rawaj" },
           { services: ["000018f0-0000-1000-8000-00805f9b34fb"] }
         ],
         optionalServices: BLUETOOTH_PRINTER_SERVICES
@@ -467,7 +467,7 @@ export function buildEscPosReceiptBuffer(
   push(0x1B, 0x61, 0x01); // Center
   pushText(`شكراً لتسوقكم من ${storeName}\n`);
   pushText("Thank you for your visit!\n");
-  pushText("برق كاشير - نظام الفوترة الإلكترونية\n");
+  pushText("رواج - نظام الفوترة الإلكترونية\n");
   
   // 8. Critical: Generous Paper Feed so the Total & Footer clear the cutter blade
   pushText("\n\n\n\n\n\n"); // 6 blank lines feed
@@ -525,9 +525,9 @@ export async function sendBluetoothTestPrint(storeName: string): Promise<boolean
   push(0x1B, 0x40); // Reset
   push(0x1B, 0x61, 0x01); // Center
   push(0x1D, 0x21, 0x11); // Double size
-  pushText("⚡ برق كاشير ⚡\n");
+  pushText("⚡ رواج ⚡\n");
   push(0x1D, 0x21, 0x00); // Normal
-  pushText(`متجر: ${storeName || "برق كاشير"}\n`);
+  pushText(`متجر: ${storeName || "رواج"}\n`);
   pushText("اختبار طابعة البلوتوث الحرارية\n");
   pushText(`التاريخ: ${new Date().toLocaleString("ar-SA")}\n`);
   pushText("--------------------------------\n");

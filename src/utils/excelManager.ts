@@ -127,7 +127,7 @@ export function downloadProductExcelTemplate(currency = "ر.س") {
   instrWorksheet["!cols"] = [{ wch: 95 }];
   XLSX.utils.book_append_sheet(workbook, instrWorksheet, "تعليمات وملاحظات");
 
-  XLSX.writeFile(workbook, "نموذج_إضافة_المنتجات_برق_كاشير.xlsx");
+  XLSX.writeFile(workbook, "نموذج_إضافة_المنتجات_رواج.xlsx");
 }
 
 /**
@@ -1045,4 +1045,452 @@ export function exportDailyTransactionsToExcel(
 
   const cleanStore = storeName.replace(/[^a-zA-Z0-9\u0600-\u06FF]/g, "_");
   XLSX.writeFile(workbook, `يومية_${cleanStore}_${filterDate}.xlsx`);
+}
+
+/**
+ * Exports a comprehensive human-readable Excel workbook (.xlsx) combining both:
+ * 1. Financial Closing Summary (الملخص المالي)
+ * 2. Shift Sales & Transactions (المعاملات وفواتير الوردية)
+ * 3. Cash Drawer & Expenses (حركات الصندوق والمصروفات)
+ * 4. Complete Warehouse Inventory & Remaining Stock (الموجود في المخزن وجرد الأصناف)
+ */
+export function exportComprehensiveEndShiftExcel({
+  sales,
+  transactions,
+  products,
+  storeName,
+  currency = "ر.س",
+  currentLang = "ar",
+  targetDate
+}: {
+  sales: Sale[];
+  transactions: CashTransaction[];
+  products: Product[];
+  storeName: string;
+  currency?: string;
+  currentLang?: string;
+  targetDate?: string;
+}) {
+  const isAr = currentLang === "ar";
+  const filterDate = targetDate || new Date().toISOString().slice(0, 10);
+  const nowStr = new Date().toLocaleString(isAr ? "ar-SA" : "en-US");
+
+  // 1. Filter today's sales
+  const filteredSales = sales.filter(s => {
+    if (!targetDate && !s.date) return true;
+    try {
+      return s.date && s.date.startsWith(filterDate);
+    } catch {
+      return false;
+    }
+  });
+
+  const totalSalesAmount = filteredSales.reduce((acc, s) => acc + (s.total || 0), 0);
+  const totalTaxAmount = filteredSales.reduce((acc, s) => acc + (s.tax || 0), 0);
+  const cashSales = filteredSales.filter(s => s.method === "cash").reduce((acc, s) => acc + (s.total || 0), 0);
+  const cardSales = filteredSales.filter(s => s.method === "card").reduce((acc, s) => acc + (s.total || 0), 0);
+  const transferSales = filteredSales.filter(s => s.method === "transfer").reduce((acc, s) => acc + (s.total || 0), 0);
+  const mixedSales = filteredSales.filter(s => s.method === "mixed").reduce((acc, s) => acc + (s.total || 0), 0);
+
+  // 2. Filter today's transactions
+  const filteredTrans = transactions.filter(t => {
+    if (!targetDate && !t.date) return true;
+    try {
+      return t.date && t.date.startsWith(filterDate);
+    } catch {
+      return false;
+    }
+  });
+
+  const totalOutflows = filteredTrans
+    .filter(t => t.type === "out" || t.type === "supplier_pay" || t.type === "salary")
+    .reduce((acc, t) => acc + (t.amount || 0), 0);
+
+  const totalInflows = filteredTrans
+    .filter(t => t.type === "in" || t.type === "debt_collect")
+    .reduce((acc, t) => acc + (t.amount || 0), 0);
+
+  // COGS & Inventory Totals
+  const activeProducts = products.filter(p => !p.is_deleted);
+  const totalStockRetailVal = activeProducts.reduce((sum, p) => sum + (p.price * (p.qty || 0)), 0);
+  const totalStockCostVal = activeProducts.reduce((sum, p) => sum + ((p.cost || 0) * (p.qty || 0)), 0);
+
+  let todayCogs = 0;
+  filteredSales.forEach(s => {
+    (s.items || []).forEach(it => {
+      const p = products.find(prod => prod.id === it.id);
+      const cost = p ? (p.cost || 0) : 0;
+      todayCogs += cost * (it.qty || 1);
+    });
+  });
+
+  const netSalesProfit = Math.max(0, totalSalesAmount - totalTaxAmount) - todayCogs - totalOutflows;
+
+  const workbook = XLSX.utils.book_new();
+
+  // SHEET 1: Financial Closing Summary
+  const summaryRows = isAr ? [
+    { "بيان التقرير": "اسم المنشأة / المتجر", "القيمة والتفاصيل": storeName },
+    { "بيان التقرير": "تاريخ ووقت استخراج التقرير", "القيمة والتفاصيل": nowStr },
+    { "بيان التقرير": "تاريخ الوردية", "القيمة والتفاصيل": filterDate },
+    { "بيان التقرير": "إجمالي عدد الفواتير المنفذة", "القيمة والتفاصيل": `${filteredSales.length} فاتورة` },
+    { "بيان التقرير": `إجمالي المبيعات الشاملة (${currency})`, "القيمة والتفاصيل": `${totalSalesAmount.toFixed(2)} ${currency}` },
+    { "بيان التقرير": `إجمالي ضريبة القيمة المضافة (${currency})`, "القيمة والتفاصيل": `${totalTaxAmount.toFixed(2)} ${currency}` },
+    { "بيان التقرير": `المبيعات النقدية (كاش) (${currency})`, "القيمة والتفاصيل": `${cashSales.toFixed(2)} ${currency}` },
+    { "بيان التقرير": `مبيعات الشبكة ومدى (${currency})`, "القيمة والتفاصيل": `${cardSales.toFixed(2)} ${currency}` },
+    { "بيان التقرير": `مبيعات التحويل البنكي (${currency})`, "القيمة والتفاصيل": `${transferSales.toFixed(2)} ${currency}` },
+    { "بيان التقرير": `مبيعات الدفع المختلط (${currency})`, "القيمة والتفاصيل": `${mixedSales.toFixed(2)} ${currency}` },
+    { "بيان التقرير": `إجمالي المصروفات والمسحوبات (${currency})`, "القيمة والتفاصيل": `-${totalOutflows.toFixed(2)} ${currency}` },
+    { "بيان التقرير": `إجمالي الإيداعات والمقبوضات (${currency})`, "القيمة والتفاصيل": `+${totalInflows.toFixed(2)} ${currency}` },
+    { "بيان التقرير": `صافي النقد المتوقع بالدرج (${currency})`, "القيمة والتفاصيل": `${(cashSales + totalInflows - totalOutflows).toFixed(2)} ${currency}` },
+    { "بيان التقرير": `تكلفة البضاعة المباعة اليوم (${currency})`, "القيمة والتفاصيل": `${todayCogs.toFixed(2)} ${currency}` },
+    { "بيان التقرير": `صافي الربح التقديري لليوم (${currency})`, "القيمة والتفاصيل": `${netSalesProfit.toFixed(2)} ${currency}` },
+    { "بيان التقرير": "إجمالي عدد الأصناف في المخزن", "القيمة والتفاصيل": `${activeProducts.length} صنف` },
+    { "بيان التقرير": `إجمالي قيمة بضاعة المخزن (بسعر البيع) (${currency})`, "القيمة والتفاصيل": `${totalStockRetailVal.toFixed(2)} ${currency}` },
+    { "بيان التقرير": `إجمالي قيمة بضاعة المخزن (بسعر التكلفة) (${currency})`, "القيمة والتفاصيل": `${totalStockCostVal.toFixed(2)} ${currency}` }
+  ] : [
+    { "Item": "Store Name", "Details": storeName },
+    { "Item": "Report Generated At", "Details": nowStr },
+    { "Item": "Shift Date", "Details": filterDate },
+    { "Item": "Total Completed Invoices", "Details": `${filteredSales.length} bills` },
+    { "Item": `Total Gross Sales (${currency})`, "Details": `${totalSalesAmount.toFixed(2)} ${currency}` },
+    { "Item": `Total Tax (${currency})`, "Details": `${totalTaxAmount.toFixed(2)} ${currency}` },
+    { "Item": `Cash Sales (${currency})`, "Details": `${cashSales.toFixed(2)} ${currency}` },
+    { "Item": `Card Sales (${currency})`, "Details": `${cardSales.toFixed(2)} ${currency}` },
+    { "Item": `Bank Transfer Sales (${currency})`, "Details": `${transferSales.toFixed(2)} ${currency}` },
+    { "Item": `Total Outflows/Expenses (${currency})`, "Details": `-${totalOutflows.toFixed(2)} ${currency}` },
+    { "Item": `Total Inflows/Cash In (${currency})`, "Details": `+${totalInflows.toFixed(2)} ${currency}` },
+    { "Item": `Net Drawer Cash (${currency})`, "Details": `${(cashSales + totalInflows - totalOutflows).toFixed(2)} ${currency}` },
+    { "Item": "Total Warehouse Products", "Details": `${activeProducts.length} items` },
+    { "Item": `Total Inventory Retail Value (${currency})`, "Details": `${totalStockRetailVal.toFixed(2)} ${currency}` }
+  ];
+
+  const summarySheet = XLSX.utils.json_to_sheet(summaryRows);
+  summarySheet["!cols"] = [{ wch: 38 }, { wch: 35 }];
+  XLSX.utils.book_append_sheet(workbook, summarySheet, isAr ? "الملخص المالي للإغلاق" : "Closing Summary");
+
+  // SHEET 2: Shift Sales & Invoices
+  const salesRows = filteredSales.map((s, idx) => {
+    let methodArabic = "نقداً (كاش)";
+    if (s.method === "card") methodArabic = "بطاقة (شبكة / مدى)";
+    else if (s.method === "transfer") methodArabic = "تحويل بنكي";
+    else if (s.method === "mixed") methodArabic = "دفع مجزأ / مختلط";
+    else if (s.method === "debt") methodArabic = "آجل (دين عميل)";
+
+    const itemsSummary = (s.items || [])
+      .map(it => `${it.name} (${it.qty} ${it.unit || (it.isWeighted ? "كجم" : "حبة")} × ${it.price})`)
+      .join(" + ");
+
+    return isAr ? {
+      "م": idx + 1,
+      "رقم الفاتورة": s.num || String(idx + 1),
+      "الوقت": s.date ? new Date(s.date).toLocaleTimeString("ar-SA") : "",
+      "العميل": s.customer || "عميل عام",
+      "طريقة الدفع": methodArabic,
+      "عدد الأصناف": (s.items || []).length,
+      [`الإجمالي (${currency})`]: Number(s.total.toFixed(2)),
+      [`الضريبة (${currency})`]: Number((s.tax || 0).toFixed(2)),
+      "الكاشير": s.cashier || "الكاشير العام",
+      "تفاصيل الأصناف المباعة": itemsSummary
+    } : {
+      "#": idx + 1,
+      "Invoice #": s.num || String(idx + 1),
+      "Time": s.date ? new Date(s.date).toLocaleTimeString("en-US") : "",
+      "Customer": s.customer || "Walk-in Customer",
+      "Payment Method": s.method,
+      "Items Count": (s.items || []).length,
+      [`Total (${currency})`]: Number(s.total.toFixed(2)),
+      "Cashier": s.cashier || "Cashier",
+      "Items Details": itemsSummary
+    };
+  });
+
+  const salesSheet = XLSX.utils.json_to_sheet(salesRows);
+  salesSheet["!cols"] = [
+    { wch: 5 },
+    { wch: 16 },
+    { wch: 14 },
+    { wch: 20 },
+    { wch: 18 },
+    { wch: 12 },
+    { wch: 16 },
+    { wch: 14 },
+    { wch: 16 },
+    { wch: 50 }
+  ];
+  XLSX.utils.book_append_sheet(workbook, salesSheet, isAr ? "المعاملات وفواتير الوردية" : "Shift Invoices");
+
+  // SHEET 3: Cash Drawer & Expenses
+  const transRows = filteredTrans.map((t, idx) => {
+    let typeArabic = "مصروف / سحب";
+    if (t.type === "in") typeArabic = "إيداع نقدي";
+    else if (t.type === "supplier_pay") typeArabic = "سداد مورد";
+    else if (t.type === "salary") typeArabic = "راتب / سلفة";
+    else if (t.type === "debt_collect") typeArabic = "تحصيل دين";
+
+    return isAr ? {
+      "م": idx + 1,
+      "الوقت والتاريخ": t.date ? new Date(t.date).toLocaleString("ar-SA") : "",
+      "نوع الحركة": typeArabic,
+      [`المبلغ (${currency})`]: Number(t.amount.toFixed(2)),
+      "البيان والشرح": t.desc || "",
+      "المسؤول": t.cashier || ""
+    } : {
+      "#": idx + 1,
+      "Date & Time": t.date ? new Date(t.date).toLocaleString("en-US") : "",
+      "Type": t.type,
+      [`Amount (${currency})`]: Number(t.amount.toFixed(2)),
+      "Description": t.desc || "",
+      "User": t.cashier || ""
+    };
+  });
+
+  const transSheet = XLSX.utils.json_to_sheet(transRows);
+  transSheet["!cols"] = [{ wch: 5 }, { wch: 20 }, { wch: 16 }, { wch: 16 }, { wch: 35 }, { wch: 18 }];
+  XLSX.utils.book_append_sheet(workbook, transSheet, isAr ? "حركات الصندوق والمصروفات" : "Cash Drawer Flow");
+
+  // SHEET 4: Complete Warehouse Inventory & Remaining Stock
+  const stockRows = activeProducts.map((p, idx) => {
+    const qty = p.qty || 0;
+    const unitStr = p.unit || (p.isWeighted ? (isAr ? "كجم" : "kg") : (isAr ? "حبة" : "piece"));
+    const cost = p.cost || 0;
+    const price = p.price || 0;
+    const retailTotal = price * qty;
+    const costTotal = cost * qty;
+    const minQty = p.minQty ?? 5;
+    
+    let status = isAr ? "متوفر" : "In Stock";
+    if (qty <= 0) status = isAr ? "نفد من المخزن ⚠️" : "Out of Stock";
+    else if (qty <= minQty) status = isAr ? "منخفض - قارب على النفاد ⚠️" : "Low Stock";
+
+    return isAr ? {
+      "م": idx + 1,
+      "اسم المنتج": p.name,
+      "الباركود": p.barcode || "",
+      "القسم": p.category || "عام",
+      "الكمية الحالية في المخزن": qty,
+      "الوحدة": unitStr,
+      "يباع بالميزان؟": p.isWeighted ? "نعم (موزون)" : "لا (بالعدد)",
+      [`سعر البيع (${currency})`]: price,
+      [`سعر الشراء/التكلفة (${currency})`]: cost,
+      [`إجمالي قيمة المخزون بيع (${currency})`]: Number(retailTotal.toFixed(2)),
+      [`إجمالي قيمة المخزون تكلفة (${currency})`]: Number(costTotal.toFixed(2)),
+      "حد التنبيه": minQty,
+      "حالة المخزون": status,
+      "ملاحظات": p.desc || ""
+    } : {
+      "#": idx + 1,
+      "Product Name": p.name,
+      "Barcode": p.barcode || "",
+      "Category": p.category || "General",
+      "Current Stock Qty": qty,
+      "Unit": unitStr,
+      "Weighed Scale Item": p.isWeighted ? "Yes" : "No",
+      [`Sale Price (${currency})`]: price,
+      [`Cost Price (${currency})`]: cost,
+      [`Total Stock Value Sale (${currency})`]: Number(retailTotal.toFixed(2)),
+      [`Total Stock Value Cost (${currency})`]: Number(costTotal.toFixed(2)),
+      "Stock Status": status
+    };
+  });
+
+  const stockSheet = XLSX.utils.json_to_sheet(stockRows);
+  stockSheet["!cols"] = [
+    { wch: 5 },
+    { wch: 30 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 22 },
+    { wch: 12 },
+    { wch: 16 },
+    { wch: 14 },
+    { wch: 16 },
+    { wch: 22 },
+    { wch: 22 },
+    { wch: 12 },
+    { wch: 20 },
+    { wch: 25 }
+  ];
+  XLSX.utils.book_append_sheet(workbook, stockSheet, isAr ? "الموجود في المخزن (الجرد)" : "Warehouse Inventory");
+
+  const cleanStore = storeName.replace(/[^a-zA-Z0-9\u0600-\u06FF]/g, "_");
+  const fileName = isAr
+    ? `تقرير_إغلاق_الوردية_والمعاملات_والمخزن_${cleanStore}_${filterDate}.xlsx`
+    : `Shift_Closing_Transactions_and_Stock_${cleanStore}_${filterDate}.xlsx`;
+
+  XLSX.writeFile(workbook, fileName);
+}
+
+/**
+ * Downloads a clean, human-readable plain text report (.txt) formatted with tables and headers
+ * in the user's selected language (Arabic or English) that opens directly in Windows Notepad.
+ */
+export function downloadEndShiftTextReport({
+  sales,
+  transactions,
+  products,
+  storeName,
+  currency = "ر.س",
+  currentLang = "ar",
+  targetDate
+}: {
+  sales: Sale[];
+  transactions: CashTransaction[];
+  products: Product[];
+  storeName: string;
+  currency?: string;
+  currentLang?: string;
+  targetDate?: string;
+}) {
+  const isAr = currentLang === "ar";
+  const filterDate = targetDate || new Date().toISOString().slice(0, 10);
+  const nowStr = new Date().toLocaleString(isAr ? "ar-SA" : "en-US");
+
+  const filteredSales = sales.filter(s => {
+    if (!targetDate && !s.date) return true;
+    try {
+      return s.date && s.date.startsWith(filterDate);
+    } catch {
+      return false;
+    }
+  });
+
+  const totalSalesAmount = filteredSales.reduce((acc, s) => acc + (s.total || 0), 0);
+  const totalTaxAmount = filteredSales.reduce((acc, s) => acc + (s.tax || 0), 0);
+  const cashSales = filteredSales.filter(s => s.method === "cash").reduce((acc, s) => acc + (s.total || 0), 0);
+  const cardSales = filteredSales.filter(s => s.method === "card").reduce((acc, s) => acc + (s.total || 0), 0);
+  const transferSales = filteredSales.filter(s => s.method === "transfer").reduce((acc, s) => acc + (s.total || 0), 0);
+
+  const filteredTrans = transactions.filter(t => {
+    if (!targetDate && !t.date) return true;
+    try {
+      return t.date && t.date.startsWith(filterDate);
+    } catch {
+      return false;
+    }
+  });
+
+  const totalOutflows = filteredTrans
+    .filter(t => t.type === "out" || t.type === "supplier_pay" || t.type === "salary")
+    .reduce((acc, t) => acc + (t.amount || 0), 0);
+
+  const totalInflows = filteredTrans
+    .filter(t => t.type === "in" || t.type === "debt_collect")
+    .reduce((acc, t) => acc + (t.amount || 0), 0);
+
+  const activeProducts = products.filter(p => !p.is_deleted);
+  const totalStockRetailVal = activeProducts.reduce((sum, p) => sum + (p.price * (p.qty || 0)), 0);
+
+  let text = "\uFEFF"; // UTF-8 BOM for Windows Notepad Arabic support
+  text += "========================================================================================\r\n";
+  text += isAr 
+    ? `                         تقرير إغلاق الوردية والمعاملات والمخزن\r\n`
+    : `                   SHIFT CLOSING, TRANSACTIONS & WAREHOUSE REPORT\r\n`;
+  text += `                         ${storeName}\r\n`;
+  text += isAr 
+    ? `                   تاريخ التقرير: ${filterDate}  |  وقت الإصدار: ${nowStr}\r\n`
+    : `                   Date: ${filterDate}  |  Generated: ${nowStr}\r\n`;
+  text += "========================================================================================\r\n\r\n";
+
+  // Section 1: Financial Summary
+  text += isAr ? "【 1. ملخص المعاملات المالية والمبيعات 】\r\n" : "【 1. FINANCIAL TRANSACTIONS SUMMARY 】\r\n";
+  text += "----------------------------------------------------------------------------------------\r\n";
+  text += isAr 
+    ? `• إجمالي المبيعات الإجمالية: ${totalSalesAmount.toFixed(2)} ${currency}\r\n`
+    : `• Total Gross Sales: ${totalSalesAmount.toFixed(2)} ${currency}\r\n`;
+  text += isAr 
+    ? `• عدد الفواتير المنفذة: ${filteredSales.length} فاتورة\r\n`
+    : `• Completed Invoices Count: ${filteredSales.length}\r\n`;
+  text += isAr 
+    ? `• إجمالي الضريبة المحتسبة: ${totalTaxAmount.toFixed(2)} ${currency}\r\n`
+    : `• Total Tax (VAT): ${totalTaxAmount.toFixed(2)} ${currency}\r\n`;
+  text += isAr 
+    ? `• المبيعات النقدية (الكاش): ${cashSales.toFixed(2)} ${currency}\r\n`
+    : `• Cash Sales: ${cashSales.toFixed(2)} ${currency}\r\n`;
+  text += isAr 
+    ? `• مبيعات الشبكة والبطاقات: ${cardSales.toFixed(2)} ${currency}\r\n`
+    : `• Card / POS Sales: ${cardSales.toFixed(2)} ${currency}\r\n`;
+  if (transferSales > 0) {
+    text += isAr 
+      ? `• مبيعات التحويل البنكي: ${transferSales.toFixed(2)} ${currency}\r\n`
+      : `• Bank Transfer Sales: ${transferSales.toFixed(2)} ${currency}\r\n`;
+  }
+  text += isAr 
+    ? `• إجمالي المصروفات والمسحوبات: -${totalOutflows.toFixed(2)} ${currency}\r\n`
+    : `• Expenses & Outflows: -${totalOutflows.toFixed(2)} ${currency}\r\n`;
+  text += isAr 
+    ? `• إجمالي الإيداعات والمقبوضات: +${totalInflows.toFixed(2)} ${currency}\r\n`
+    : `• Cash Inflows & Deposits: +${totalInflows.toFixed(2)} ${currency}\r\n`;
+  text += isAr 
+    ? `• صافي النقدية بالصندوق (الدرج): ${(cashSales + totalInflows - totalOutflows).toFixed(2)} ${currency}\r\n\r\n`
+    : `• Net Expected Cash in Drawer: ${(cashSales + totalInflows - totalOutflows).toFixed(2)} ${currency}\r\n\r\n`;
+
+  // Section 2: Invoices List
+  text += isAr ? "【 2. تفاصيل فواتير ومعاملات الوردية 】\r\n" : "【 2. SHIFT INVOICES & TRANSACTIONS DETAILS 】\r\n";
+  text += "----------------------------------------------------------------------------------------\r\n";
+  if (filteredSales.length === 0) {
+    text += isAr ? "لا توجد فواتير مبيعات مسجلة في هذه الوردية.\r\n\r\n" : "No sales invoices recorded in this shift.\r\n\r\n";
+  } else {
+    filteredSales.forEach((s, idx) => {
+      let m = isAr ? "كاش" : "Cash";
+      if (s.method === "card") m = isAr ? "شبكة/مدى" : "Card";
+      else if (s.method === "transfer") m = isAr ? "تحويل بنكي" : "Bank Transfer";
+      else if (s.method === "mixed") m = isAr ? "دفع مختلط" : "Mixed";
+      else if (s.method === "debt") m = isAr ? "آجل" : "Debt";
+
+      const time = s.date ? new Date(s.date).toLocaleTimeString(isAr ? "ar-SA" : "en-US") : "";
+      const itemsList = (s.items || [])
+        .map(it => `${it.name} [الكمية: ${it.qty} × ${it.price} = ${(it.qty * it.price).toFixed(2)}]`)
+        .join(" | ");
+
+      text += `${idx + 1}. فاتورة #${s.num || idx + 1} | الوقت: ${time} | العميل: ${s.customer || "عميل عام"} | الدفع: ${m} | الإجمالي: ${s.total.toFixed(2)} ${currency}\r\n`;
+      text += `   الأصناف المباعة: ${itemsList}\r\n`;
+    });
+    text += "\r\n";
+  }
+
+  // Section 3: Warehouse & Stock
+  text += isAr ? "【 3. تقرير الموجود في المخزن (جرد البضاعة المتبقية) 】\r\n" : "【 3. CURRENT WAREHOUSE INVENTORY & STOCK 】\r\n";
+  text += "----------------------------------------------------------------------------------------\r\n";
+  text += isAr 
+    ? `• إجمالي عدد الأصناف بالمخزن: ${activeProducts.length} صنف\r\n`
+    : `• Total Product Items in Stock: ${activeProducts.length}\r\n`;
+  text += isAr 
+    ? `• إجمالي القيمة المقدرة للبضاعة بسعر البيع: ${totalStockRetailVal.toFixed(2)} ${currency}\r\n\r\n`
+    : `• Total Inventory Value (at Retail): ${totalStockRetailVal.toFixed(2)} ${currency}\r\n\r\n`;
+
+  text += isAr 
+    ? "م   | اسم المنتج                      | الباركود      | الكمية بالمخزن | الوحدة | سعر البيع   | القيمة الإجمالية\r\n"
+    : "#   | Product Name                   | Barcode       | Stock Qty      | Unit   | Price       | Total Value\r\n";
+  text += "----------------------------------------------------------------------------------------\r\n";
+
+  activeProducts.forEach((p, idx) => {
+    const num = String(idx + 1).padEnd(3, " ");
+    const name = (p.name || "").padEnd(28, " ").substring(0, 28);
+    const code = (p.barcode || "-").padEnd(13, " ").substring(0, 13);
+    const unit = (p.unit || (p.isWeighted ? (isAr ? "كجم" : "kg") : (isAr ? "حبة" : "pc"))).padEnd(6, " ");
+    const qty = String(p.qty || 0).padEnd(14, " ");
+    const price = `${(p.price || 0).toFixed(2)}`.padEnd(11, " ");
+    const totalVal = `${((p.price || 0) * (p.qty || 0)).toFixed(2)} ${currency}`;
+
+    text += `${num} | ${name} | ${code} | ${qty} | ${unit} | ${price} | ${totalVal}\r\n`;
+  });
+
+  text += "========================================================================================\r\n";
+  text += isAr 
+    ? "تم إنشاء هذا التقرير تلقائياً بواسطة نظام رواج - نسخة المتجر المعتمدة\r\n"
+    : "This report was automatically generated by Rawaj POS System\r\n";
+
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const cleanStore = storeName.replace(/[^a-zA-Z0-9\u0600-\u06FF]/g, "_");
+  a.download = isAr 
+    ? `تقرير_ختام_الوردية_والمعاملات_والمخزن_${cleanStore}_${filterDate}.txt`
+    : `Shift_Report_and_Stock_${cleanStore}_${filterDate}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }

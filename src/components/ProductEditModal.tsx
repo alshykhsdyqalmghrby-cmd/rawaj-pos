@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { EmojiPicker } from "./EmojiPicker";
 import React, { useState, useEffect, useRef, memo } from "react";
 import { 
   PlusCircle, 
@@ -231,16 +232,16 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = memo(({
         dir={isRtl ? "rtl" : "ltr"}
       >
         {/* Header */}
-        <div className="p-4 bg-slate-900 text-white flex items-center justify-between">
+        <div className="p-4 bg-slate-50 text-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-brand-primary/20 text-brand-primary border border-brand-primary/30 flex items-center justify-center font-bold">
               <PlusCircle size={20} />
             </div>
             <div>
-              <h3 className="font-black text-sm text-white">
+              <h3 className="font-black text-sm text-slate-800">
                 {product ? (t.modalEditTitle || "تعديل بيانات المنتج") : (t.modalAddTitle || "إضافة صنف جديد للمستودع")}
               </h3>
-              <p className="text-[10px] text-slate-400">
+              <p className="text-[10px] text-slate-600">
                 {isRtl ? "تسجيل بيانات الصنف والأسعار والأقسام بدون أي تعليق أو بطء" : "Ultra-fast product & category registry"}
               </p>
             </div>
@@ -248,7 +249,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = memo(({
           <button 
             type="button" 
             onClick={onClose} 
-            className="text-slate-400 hover:text-white p-2 rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
+            className="text-slate-600 hover:text-slate-800 p-2 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -285,37 +286,12 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = memo(({
                 {formEmoji || "📦"}
               </button>
 
-              {showEmojiSelector && (
-                <div className="absolute right-0 top-full mt-2 bg-white border border-slate-300 p-2.5 rounded-2xl shadow-2xl z-[9995] w-64 text-right">
-                  <div className="flex justify-between items-center mb-1.5 border-b border-slate-200 pb-1">
-                    <span className="text-[10px] text-slate-600 font-bold">{t.selectEmoji || "اختر أيقونة"}</span>
-                    <button 
-                      type="button" 
-                      onClick={() => setShowEmojiSelector(false)} 
-                      className="text-slate-500 hover:text-slate-900 text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100"
-                    >
-                      {t.close || "إغلاق"}
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-5 gap-1 max-h-36 overflow-y-auto p-1 bg-slate-50 rounded-xl">
-                    {PRESET_EMOJIS.map((emoji) => (
-                      <button
-                        key={emoji}
-                        type="button"
-                        onClick={() => {
-                          setFormEmoji(emoji);
-                          setShowEmojiSelector(false);
-                        }}
-                        className={`w-9 h-9 flex items-center justify-center text-lg rounded-lg hover:bg-slate-200 transition-all cursor-pointer ${formEmoji === emoji ? "bg-brand-primary/20 ring-2 ring-brand-primary" : ""}`}
-                      >
-                        {emoji}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           </div>
+
+          {showEmojiSelector && (
+            <EmojiPicker value={formEmoji} ar={(currentLang || "ar") === "ar"} onClose={() => setShowEmojiSelector(false)} onPick={(e) => { setFormEmoji(e); setShowEmojiSelector(false); }} />
+          )}
 
           {/* Category Input + Instant Quick Suggestions Pills */}
           <div className="space-y-1.5 bg-white p-3 rounded-2xl border border-slate-200 shadow-2xs">
@@ -355,7 +331,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = memo(({
                   onClick={() => setFormCategory(catName)}
                   className={`text-[10px] font-bold px-2 py-1 rounded-lg border transition-all cursor-pointer flex items-center gap-1 ${
                     formCategory === catName
-                      ? "bg-brand-primary text-white border-brand-primary shadow-xs"
+                      ? "bg-brand-primary text-slate-800 border-brand-primary shadow-xs"
                       : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200"
                   }`}
                 >
@@ -405,7 +381,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = memo(({
             </div>
 
             {isCameraOpen && (
-              <div className="bg-slate-900 rounded-2xl p-3 border border-amber-500/50 space-y-2 mt-2">
+              <div className="bg-slate-50 rounded-2xl p-3 border border-amber-500/50 space-y-2 mt-2">
                 <div id="reader-container-product-modal" className="w-full aspect-video max-h-44 rounded-xl overflow-hidden bg-black" />
                 <p className="text-[10px] text-amber-300 text-center font-bold">
                   {isRtl ? "وجه الكاميرا نحو باركود الصنف لتعبئته تلقائياً" : "Point camera at barcode"}
@@ -590,7 +566,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = memo(({
 
           <button
             type="submit"
-            className="px-6 py-2.5 bg-brand-primary hover:bg-brand-primary/90 text-white text-xs font-black rounded-xl transition-all shadow-md cursor-pointer flex items-center gap-1.5"
+            className="px-6 py-2.5 bg-brand-primary hover:bg-brand-primary/90 text-slate-800 text-xs font-black rounded-xl transition-all shadow-md cursor-pointer flex items-center gap-1.5"
           >
             <span>{t.btnSave || "💾 حفظ الصنف والمزامنة"}</span>
           </button>

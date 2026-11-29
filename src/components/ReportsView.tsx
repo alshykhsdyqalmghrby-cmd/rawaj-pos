@@ -5,13 +5,16 @@
 
 import React, { useState, useMemo } from "react";
 import { TrendingUp, FileSpreadsheet, Eye, Printer, Award, ArrowUpRight, Package, Receipt, ArrowLeft, ArrowRight, AlertTriangle, AlertCircle, ArrowDownRight, ShieldCheck, Sparkles } from "lucide-react";
-import { Sale, Product, CashTransaction } from "../types";
+import { Sale, Product, CashTransaction, SaleReturn } from "../types";
+import { summarizeReturns, isRefundTx } from "../utils/returnsMath";
 import { LanguageCode, getTranslatedCurrency } from "../translations";
+import { ReportsHero, ReportsSignature } from "./ReportsHero";
 
 interface ReportsViewProps {
   sales: Sale[];
   products: Product[];
   transactions: CashTransaction[];
+  returns?: SaleReturn[];
   currency: string;
   onReprintReceipt: (sale: Sale) => void;
   onExportCSV: () => void;
@@ -27,6 +30,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   sales,
   products,
   transactions,
+  returns = [],
   currency,
   onReprintReceipt,
   onExportCSV,
@@ -59,13 +63,29 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     });
   }, [sales, period]);
 
+  const filterReturns = useMemo(() => {
+    const now = new Date();
+    return returns.filter((r) => {
+      const d = new Date(r.date);
+      if (period === "today") return d.toDateString() === now.toDateString();
+      if (period === "week") {
+        const w = new Date(now);
+        w.setDate(w.getDate() - 7);
+        return d >= w;
+      }
+      if (period === "month") return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      return true;
+    });
+  }, [returns, period]);
+  const retSum = useMemo(() => summarizeReturns(filterReturns, sales, products), [filterReturns, sales, products]);
+
   const stats = useMemo(() => {
     const count = filterSales.length;
-    const revenue = filterSales.reduce((sum, s) => sum + s.total, 0);
-    const tax = filterSales.reduce((sum, s) => sum + s.tax, 0);
-    const itemQty = filterSales.reduce((sum, s) => sum + s.items.reduce((acc, i) => acc + i.qty, 0), 0);
-    return { count, revenue, tax, itemQty };
-  }, [filterSales]);
+    const revenue = filterSales.reduce((sum, s) => sum + s.total, 0) - retSum.refund;
+    const tax = filterSales.reduce((sum, s) => sum + s.tax, 0) - retSum.tax;
+    const itemQty = filterSales.reduce((sum, s) => sum + s.items.reduce((acc, i) => acc + i.qty, 0), 0) - retSum.units;
+    return { count, revenue, tax, itemQty, refunds: retSum.refund };
+  }, [filterSales, retSum]);
 
   // Comprehensive COGS, Outflows, and Intelligent Loss Item Detector
   const lossAnalysis = useMemo(() => {
@@ -129,8 +149,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       return true;
     });
 
+    totalCogs -= retSum.cogs;
+
     const totalOutflows = periodTransactions
-      .filter((t) => t.type === "out" || t.type === "salary" || t.type === "supplier_pay")
+      .filter((t) => (t.type === "out" && !isRefundTx(t.desc)) || t.type === "salary" || t.type === "supplier_pay")
       .reduce((sum, t) => sum + t.amount, 0);
 
     const salesBeforeTax = Math.max(0, stats.revenue - stats.tax);
@@ -149,7 +171,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       totalLossAmount,
       hasLosingItems: losingItems.length > 0
     };
-  }, [filterSales, products, transactions, period, stats.revenue, stats.tax]);
+  }, [filterSales, products, transactions, period, stats.revenue, stats.tax, retSum]);
 
   const netProfit = lossAnalysis.calculatedNet;
 
@@ -176,7 +198,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         const itemCost = p ? (p.cost || 0) : 0;
         return acc + (itemCost * item.qty);
       }, 0);
-    }, 0);
+    }, 0) - retSum.cogs;
 
     const posInflows = periodTransactions
       .filter((t) => t.type === "in")
@@ -213,7 +235,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       netCashflow,
       cogs
     };
-  }, [transactions, filterSales, products, period]);
+  }, [transactions, filterSales, products, period, retSum]);
 
   // SVG Daily Revenue Histogram calculation
   const chartData = useMemo(() => {
@@ -230,13 +252,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
       // Total daily sales
       const dailySales = sales.filter((s) => new Date(s.date).toDateString() === d.toDateString());
-      const dailySum = dailySales.reduce((sum, s) => sum + s.total, 0);
+      const dailyRefunds = returns.filter((r) => new Date(r.date).toDateString() === d.toDateString()).reduce((sum, r) => sum + r.refund, 0);
+      const dailySum = Math.max(0, dailySales.reduce((sum, s) => sum + s.total, 0) - dailyRefunds);
       values.push(dailySum);
     }
 
     const maxVal = Math.max(10, ...values);
     return { days, values, maxVal };
-  }, [sales, currentLang]);
+  }, [sales, returns, currentLang]);
 
   // Categories distribution
   const categoryChart = useMemo(() => {
@@ -315,7 +338,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       period === "month" ? (currentLang === "ar" ? "تقرير الشهر الحالي المالي" : "Current Month Financial Report") :
       (currentLang === "ar" ? "التقرير المالي التراكمي الشامل" : "Cumulative Comprehensive Financial Report");
 
-    const activeStore = storeName || (currentLang === "ar" ? "برق كاشير" : "Barq Cashier");
+    const activeStore = storeName || (currentLang === "ar" ? "رواج" : "Rawaj");
 
     const messageText = currentLang === "ar" ?
 `📊 *${periodLabel}*
@@ -342,7 +365,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 *📦 حالة المخزون:*
 ▫️ المنتجات ذات المخزون المنخفض/المنتهي: ${inventoryMovement.filter(i => i.status === "low" || i.status === "empty").length} منتج
 ----------------------------------------
-مستخرج تلقائيًا من نظام برق كاشير الذكي! ⚡`
+مستخرج تلقائيًا من نظام رواج الذكي! ⚡`
 :
 `📊 *${periodLabel}*
 ----------------------------------------
@@ -365,7 +388,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 ▫️ Cost of Goods Sold (COGS): ${financeAudit.cogs.toFixed(2)} ${translatedCurrency}
 ▫️ Estimated Net Profit: ${netProfit.toFixed(2)} ${translatedCurrency}
 ----------------------------------------
-Generated automatically from Barq Cashier POS System! ⚡`;
+Generated automatically from Rawaj POS System! ⚡`;
 
     const cleanPhone = waPhoneNumber.replace(/[^0-9]/g, "");
     const waUrl = cleanPhone 
@@ -380,10 +403,10 @@ Generated automatically from Barq Cashier POS System! ⚡`;
       {/* Header element */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0">
         <div>
-          <h2 className="text-xl font-black bg-gradient-to-l from-white to-neutral-250 bg-clip-text text-transparent">
+          <h2 className="text-xl font-black bg-gradient-to-l from-white to-slate-500 bg-clip-text text-transparent">
             {currentLang === "ar" ? "التقارير والمقاييس والتدقيق" : "Reports, Analytics & Audits"}
           </h2>
-          <p className="text-[11px] text-neutral-500 mt-1">
+          <p className="text-[11px] text-slate-500 mt-1">
             {currentLang === "ar" 
               ? "معاينة سجل المبيعات، كفاءة الأرباح وتوزيع ضريبة ZATCA الإلكترونية" 
               : "Review transactions history, profitability, and ZATCA electronic tax breakdown"}
@@ -393,7 +416,7 @@ Generated automatically from Barq Cashier POS System! ⚡`;
           {onNavigate && (
             <button
               onClick={() => onNavigate("pos")}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-neutral-900 hover:bg-neutral-850 border border-neutral-850 rounded-xl text-xs text-neutral-350 cursor-pointer transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-xl text-xs text-slate-600 cursor-pointer transition-all active:scale-95"
             >
               {currentLang === "ar" ? <ArrowRight size={14} /> : <ArrowLeft size={14} />}
               <span>{currentLang === "ar" ? "الرجوع للرئيسية" : "Back to Home"}</span>
@@ -403,7 +426,7 @@ Generated automatically from Barq Cashier POS System! ⚡`;
           <select
             value={period}
             onChange={(e) => setPeriod(e.target.value as any)}
-            className="bg-bg-card border border-neutral-850 px-3 py-2.5 rounded-xl text-xs font-bold text-neutral-300 focus:outline-none"
+            className="bg-bg-card border border-slate-300 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-600 focus:outline-none"
           >
             <option value="all">{currentLang === "ar" ? "كل الفترات الكلية" : "All Cumulative Periods"}</option>
             <option value="today">{currentLang === "ar" ? "اليوم" : "Today"}</option>
@@ -413,7 +436,7 @@ Generated automatically from Barq Cashier POS System! ⚡`;
           
           <button
             onClick={onExportCSV}
-            className="flex items-center gap-1.5 border border-neutral-800 bg-bg-card text-neutral-300 font-bold px-3.5 py-2.5 rounded-xl text-xs hover:bg-neutral-800 cursor-pointer"
+            className="flex items-center gap-1.5 border border-slate-200 bg-bg-card text-slate-600 font-bold px-3.5 py-2.5 rounded-xl text-xs hover:bg-slate-100 cursor-pointer"
           >
             <FileSpreadsheet size={13} />
             <span>{currentLang === "ar" ? "تصدير المبيعات CSV" : "Export Sales CSV"}</span>
@@ -421,13 +444,15 @@ Generated automatically from Barq Cashier POS System! ⚡`;
         </div>
       </div>
 
+      <ReportsHero sales={sales} returns={returns} currency={translatedCurrency} storeName={storeName} lang={currentLang} />
+
       {/* Dynamic Dispatch Reports Panel */}
       <div className="bg-gradient-to-r from-emerald-500/10 to-teal-500/10 border border-emerald-500/20 p-4 rounded-2xl flex flex-col xl:flex-row items-center justify-between gap-4 shrink-0 text-right">
         <div>
-          <h4 className="text-xs font-black text-emerald-300 flex items-center gap-1.5 justify-start">
+          <h4 className="text-xs font-black text-emerald-600 flex items-center gap-1.5 justify-start">
             <span>✨ {currentLang === "ar" ? "نظام التقارير والختام الذكي للتنبيهات والواتساب" : "Smart Closing & Report Dispatch Center"}</span>
           </h4>
-          <p className="text-[10px] text-neutral-400 mt-1">
+          <p className="text-[10px] text-slate-600 mt-1">
             {currentLang === "ar"
               ? "قم بتصدير تقرير اليومية عند ختام اليوم، أو إرسال تقرير التدقيق الشامل لأي فترة مباشرةً عبر تطبيق WhatsApp أو نظام الإشعارات."
               : "Dispatch daily closing reports or end-of-month comprehensive analytics directly to the live notifications center or via WhatsApp."}
@@ -437,27 +462,27 @@ Generated automatically from Barq Cashier POS System! ⚡`;
           <div className="flex gap-2 shrink-0">
             <button
               onClick={onSendDailyReport}
-              className="flex-grow sm:flex-grow-0 flex items-center justify-center gap-1.5 px-4 py-2.5 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 hover:border-emerald-500/50 rounded-xl text-emerald-300 font-extrabold text-xs cursor-pointer transition-all shrink-0 animate-pulse"
+              className="flex-grow sm:flex-grow-0 flex items-center justify-center gap-1.5 px-4 py-2.5 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 hover:border-emerald-500/50 rounded-xl text-emerald-600 font-extrabold text-xs cursor-pointer transition-all shrink-0 animate-pulse"
               title={currentLang === "ar" ? "إرسال تقرير اليومية لمركز الإشعارات" : "Send Daily closing report to notifications"}
             >
               <span>📊 {currentLang === "ar" ? "تقرير ختام اليوم" : "Send Daily Report"}</span>
             </button>
             <button
               onClick={onSendMonthlyReport}
-              className="flex-grow sm:flex-grow-0 flex items-center justify-center gap-1.5 px-4 py-2.5 bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 hover:border-blue-500/50 rounded-xl text-blue-300 font-extrabold text-xs cursor-pointer transition-all shrink-0"
+              className="flex-grow sm:flex-grow-0 flex items-center justify-center gap-1.5 px-4 py-2.5 bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 hover:border-blue-500/50 rounded-xl text-blue-600 font-extrabold text-xs cursor-pointer transition-all shrink-0"
               title={currentLang === "ar" ? "إرسال تقرير الشهر لمركز الإشعارات" : "Send Monthly report to notifications"}
             >
               <span>📈 {currentLang === "ar" ? "تقرير الشهر" : "Send Monthly Report"}</span>
             </button>
           </div>
           
-          <div className="flex gap-1.5 items-center bg-neutral-900 border border-neutral-800 p-1.5 rounded-xl shrink-0">
+          <div className="flex gap-1.5 items-center bg-slate-50 border border-slate-200 p-1.5 rounded-xl shrink-0">
             <input
               type="text"
               placeholder={currentLang === "ar" ? "رقم جوال الواتساب..." : "WhatsApp number..."}
               value={waPhoneNumber}
               onChange={(e) => setWaPhoneNumber(e.target.value)}
-              className="bg-transparent text-white placeholder-neutral-500 text-xs font-bold px-2 py-1 w-32 focus:outline-none text-center font-mono border-b border-neutral-800 focus:border-[#0da19c]"
+              className="bg-transparent text-slate-800 placeholder-neutral-500 text-xs font-bold px-2 py-1 w-32 focus:outline-none text-center font-mono border-b border-slate-200 focus:border-[#2f8a7d]"
             />
             <button
               onClick={handleShareReportViaWhatsApp}
@@ -483,6 +508,7 @@ Generated automatically from Barq Cashier POS System! ⚡`;
             {currentLang === "ar" ? "إجمالي المبيعات المدفوعة" : "Gross Revenue Paid"}
           </span>
           <span className="text-2xl font-black text-emerald-700 font-mono">{stats.revenue.toFixed(0)} <span className="text-xs font-normal text-slate-500">{translatedCurrency}</span></span>
+          {stats.refunds > 0 && <span className="block text-[10px] font-bold text-red-700 mt-0.5">{currentLang === "ar" ? `بعد خصم مرتجعات ${stats.refunds.toFixed(0)}` : `net of ${stats.refunds.toFixed(0)} returns`}</span>}
         </div>
 
         <div className="bg-white border border-slate-200 duration-150 p-4 rounded-2xl shadow-xs">
@@ -557,15 +583,15 @@ Generated automatically from Barq Cashier POS System! ⚡`;
                 </div>
                 <div className="grid grid-cols-3 text-[10px] bg-slate-50 p-1.5 rounded-lg border border-slate-200 text-center font-bold">
                   <div>
-                    <span className="text-slate-400 block text-[8px]">{currentLang === "ar" ? "سعر البيع" : "Sale Price"}</span>
+                    <span className="text-slate-600 block text-[8px]">{currentLang === "ar" ? "سعر البيع" : "Sale Price"}</span>
                     <span className="text-sky-800 font-mono font-black">{item.sellingPriceAvg.toFixed(2)}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block text-[8px]">{currentLang === "ar" ? "سعر التكلفة" : "Cost Price"}</span>
+                    <span className="text-slate-600 block text-[8px]">{currentLang === "ar" ? "سعر التكلفة" : "Cost Price"}</span>
                     <span className="text-slate-700 font-mono font-black">{item.costPrice.toFixed(2)}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block text-[8px]">{currentLang === "ar" ? "الكمية" : "Qty"}</span>
+                    <span className="text-slate-600 block text-[8px]">{currentLang === "ar" ? "الكمية" : "Qty"}</span>
                     <span className="text-emerald-700 font-mono font-black">{item.qty}</span>
                   </div>
                 </div>
@@ -607,8 +633,8 @@ Generated automatically from Barq Cashier POS System! ⚡`;
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 shrink-0">
         
         {/* Daily sales columns HISTOGRAM graph */}
-        <div className="bg-bg-card border border-neutral-900 p-4 rounded-2xl">
-          <h4 className="text-xs font-black text-neutral-300 mb-4 flex items-center gap-2">
+        <div className="bg-bg-card border border-slate-200 p-4 rounded-2xl">
+          <h4 className="text-xs font-black text-slate-600 mb-4 flex items-center gap-2">
             <TrendingUp size={13} className="text-brand-primary" />
             <span>{currentLang === "ar" ? "منحنى المبيعات اليومية (آخر 7 أيام)" : "Daily Revenue Chart (Last 7 Days)"}</span>
           </h4>
@@ -619,7 +645,7 @@ Generated automatically from Barq Cashier POS System! ⚡`;
               return (
                 <div key={i} className="flex flex-col items-center flex-grow group relative h-full justify-end">
                   {/* Floating tooltip */}
-                  <div className="absolute opacity-0 group-hover:opacity-100 bottom-full bg-neutral-900 border border-neutral-800 text-[10px] text-brand-primary font-black px-2 py-1 rounded shadow-md z-15 select-none pointer-events-none transition-all scale-95 group-hover:scale-100 mb-1 font-mono">
+                  <div className="absolute opacity-0 group-hover:opacity-100 bottom-full bg-slate-50 border border-slate-200 text-[10px] text-brand-primary font-black px-2 py-1 rounded shadow-md z-15 select-none pointer-events-none transition-all scale-95 group-hover:scale-100 mb-1 font-mono">
                     {v.toFixed(0)} {translatedCurrency}
                   </div>
                   
@@ -630,7 +656,7 @@ Generated automatically from Barq Cashier POS System! ⚡`;
                   />
                   
                   {/* Day string Label */}
-                  <span className="absolute bottom-[-18px] text-[10px] text-neutral-500 font-bold">
+                  <span className="absolute bottom-[-18px] text-[10px] text-slate-500 font-bold">
                     {chartData.days[i]}
                   </span>
                 </div>
@@ -640,14 +666,14 @@ Generated automatically from Barq Cashier POS System! ⚡`;
         </div>
 
         {/* Category distribution donuts */}
-        <div className="bg-bg-card border border-neutral-900 p-4 rounded-2xl overflow-y-auto max-h-56">
-          <h4 className="text-xs font-black text-neutral-300 mb-3 flex items-center gap-2">
+        <div className="bg-bg-card border border-slate-200 p-4 rounded-2xl overflow-y-auto max-h-56">
+          <h4 className="text-xs font-black text-slate-600 mb-3 flex items-center gap-2">
             <ArrowUpRight size={13} className="text-brand-secondary" />
             <span>{currentLang === "ar" ? "توزيع كفاءة مبيعات الكتالوج بالفئات" : "Catalog Category Sales Efficiency"}</span>
           </h4>
 
           {categoryChart.length === 0 ? (
-            <div className="text-center py-10 text-xs text-neutral-500">
+            <div className="text-center py-10 text-xs text-slate-500">
               {currentLang === "ar" ? "لا توجد مبيعات لتصنيفها بعد." : "No sales parsed for classification yet."}
             </div>
           ) : (
@@ -655,11 +681,11 @@ Generated automatically from Barq Cashier POS System! ⚡`;
               {categoryChart.slice(0, 4).map((c, i) => (
                 <div key={i} className="space-y-1">
                   <div className="flex justify-between text-[11px] font-bold">
-                    <span className="text-neutral-300">{c.category}</span>
+                    <span className="text-slate-600">{c.category}</span>
                     <span className="text-brand-secondary font-mono">{c.pct}% ({c.amount.toFixed(0)} {translatedCurrency})</span>
                   </div>
                   
-                  <div className="h-2 bg-neutral-950 rounded-full overflow-hidden">
+                  <div className="h-2 bg-white rounded-full overflow-hidden">
                     <div 
                       className="h-full bg-gradient-to-r from-brand-primary to-brand-secondary rounded-full"
                       style={{ width: `${c.pct}%` }}
@@ -673,31 +699,31 @@ Generated automatically from Barq Cashier POS System! ⚡`;
       </div>
 
       {/* RESTFUL FINANCIAL AUDITING STATEMENT & CASH RECONCILIATION */}
-      <div className="bg-bg-card border-2 border-neutral-850 p-5 rounded-3xl shrink-0 flex flex-col space-y-4">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-neutral-900 pb-3">
+      <div className="bg-bg-card border-2 border-slate-300 p-5 rounded-3xl shrink-0 flex flex-col space-y-4">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-200 pb-3">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-brand-emerald flex items-center justify-center border border-emerald-500/20">
               <ArrowUpRight size={16} />
             </div>
             <div>
-              <h4 className="text-xs font-black text-white">
+              <h4 className="text-xs font-black text-slate-800">
                 {currentLang === "ar" ? "مطابقات التدفقات النقدية والمطابقة الجنائية للعهد" : "Cash Flow Diagnostics & Financial Reconciliation Audit"}
               </h4>
-              <p className="text-[10px] text-neutral-500 mt-0.5">
+              <p className="text-[10px] text-slate-500 mt-0.5">
                 {currentLang === "ar" 
                   ? "تدقيق شامل لكافة المقبوضات وصرفيات الصناديق والموردين والرواتب" 
                   : "Comprehensive reconciliation of collections, cashbox expenses, supplier payments, and staff wages"}
               </p>
             </div>
           </div>
-          <span className="text-[10px] font-mono text-neutral-400 bg-neutral-950 px-2.5 py-1 rounded-full border border-neutral-900">
+          <span className="text-[10px] font-mono text-slate-600 bg-white px-2.5 py-1 rounded-full border border-slate-200">
             {currentLang === "ar" ? "ربط محاسبي مترابط ومحدث فورياً" : "Fully Synchronized & Realtime Ledger"}
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {/* Inflow column card */}
-          <div className="bg-neutral-950/30 border border-neutral-900 p-4 rounded-2xl flex flex-col space-y-3">
+          <div className="bg-white border border-slate-200 p-4 rounded-2xl flex flex-col space-y-3">
             <div className="flex justify-between items-center">
               <span className="text-[10px] font-black text-brand-emerald uppercase tracking-wider">
                 {currentLang === "ar" ? "1. المقبوضات والتدفقات الداخلة (+)" : "1. Total Inflows & Collections (+)"}
@@ -709,21 +735,21 @@ Generated automatically from Barq Cashier POS System! ⚡`;
             <div className="space-y-2 text-xs divide-y divide-neutral-900/40">
               <div className="flex justify-between pt-1">
                 <span className="text-netrual-500">{currentLang === "ar" ? "مبيعات الكاش المباشرة (POS):" : "POS Store Cash In:"}</span>
-                <span className="text-neutral-300 font-bold font-mono">{financeAudit.posInflows.toFixed(0)} {translatedCurrency}</span>
+                <span className="text-slate-600 font-bold font-mono">{financeAudit.posInflows.toFixed(0)} {translatedCurrency}</span>
               </div>
               <div className="flex justify-between pt-1.5">
                 <span className="text-netrual-500">{currentLang === "ar" ? "مقبوضات ذمم وتحصيل ديون:" : "Collected Customer Debts:"}</span>
-                <span className="text-neutral-300 font-bold font-mono">{financeAudit.debtCollections.toFixed(0)} {translatedCurrency}</span>
+                <span className="text-slate-600 font-bold font-mono">{financeAudit.debtCollections.toFixed(0)} {translatedCurrency}</span>
               </div>
-              <div className="flex justify-between pt-1.5 border-t border-dashed border-neutral-800">
-                <span className="text-neutral-400 font-extrabold">{currentLang === "ar" ? "مجموع التدفقات الداخلة:" : "Gross Collections:"}</span>
+              <div className="flex justify-between pt-1.5 border-t border-dashed border-slate-200">
+                <span className="text-slate-600 font-extrabold">{currentLang === "ar" ? "مجموع التدفقات الداخلة:" : "Gross Collections:"}</span>
                 <span className="text-brand-emerald font-black font-mono">{financeAudit.grossInflows.toFixed(0)} {translatedCurrency}</span>
               </div>
             </div>
           </div>
 
           {/* Outflow column card */}
-          <div className="bg-neutral-950/30 border border-neutral-900 p-4 rounded-2xl flex flex-col space-y-3">
+          <div className="bg-white border border-slate-200 p-4 rounded-2xl flex flex-col space-y-3">
             <div className="flex justify-between items-center">
               <span className="text-[10px] font-black text-brand-coral uppercase tracking-wider">
                 {currentLang === "ar" ? "2. المصروفات والمبالغ الخارجة (-)" : "2. Total Outflows & Expenditures (-)"}
@@ -735,25 +761,25 @@ Generated automatically from Barq Cashier POS System! ⚡`;
             <div className="space-y-2 text-xs divide-y divide-neutral-900/40">
               <div className="flex justify-between pt-1">
                 <span className="text-netrual-500">{currentLang === "ar" ? "مصروفات عامة ونثرية وتشغيلية:" : "Operating & General Expenses:"}</span>
-                <span className="text-neutral-300 font-bold font-mono">{financeAudit.totalOutflows.toFixed(0)} {translatedCurrency}</span>
+                <span className="text-slate-600 font-bold font-mono">{financeAudit.totalOutflows.toFixed(0)} {translatedCurrency}</span>
               </div>
               <div className="flex justify-between pt-1.5">
                 <span className="text-netrual-500">{currentLang === "ar" ? "فواتير توريد الموردين والمشتروات:" : "Supplier Payments & Materials:"}</span>
-                <span className="text-neutral-300 font-bold font-mono">{financeAudit.supplierPayments.toFixed(0)} {translatedCurrency}</span>
+                <span className="text-slate-600 font-bold font-mono">{financeAudit.supplierPayments.toFixed(0)} {translatedCurrency}</span>
               </div>
               <div className="flex justify-between pt-1.5">
                 <span className="text-netrual-500">{currentLang === "ar" ? "رواتب الموظفين المصروفة:" : "Staff Salaries Paid:"}</span>
-                <span className="text-neutral-300 font-bold font-mono">{financeAudit.salaryDisbursements.toFixed(0)} {translatedCurrency}</span>
+                <span className="text-slate-600 font-bold font-mono">{financeAudit.salaryDisbursements.toFixed(0)} {translatedCurrency}</span>
               </div>
-              <div className="flex justify-between pt-1.5 border-t border-dashed border-neutral-800">
-                <span className="text-neutral-400 font-extrabold">{currentLang === "ar" ? "مجموع المبالغ الخارجة:" : "Gross Expenditures:"}</span>
+              <div className="flex justify-between pt-1.5 border-t border-dashed border-slate-200">
+                <span className="text-slate-600 font-extrabold">{currentLang === "ar" ? "مجموع المبالغ الخارجة:" : "Gross Expenditures:"}</span>
                 <span className="text-brand-coral font-black font-mono">{financeAudit.grossOutflows.toFixed(0)} {translatedCurrency}</span>
               </div>
             </div>
           </div>
 
           {/* Reconciliation Balance column card */}
-          <div className="bg-neutral-950/30 border border-neutral-900 p-4 rounded-2xl flex flex-col space-y-3">
+          <div className="bg-white border border-slate-200 p-4 rounded-2xl flex flex-col space-y-3">
             <div className="flex justify-between items-center">
               <span className="text-[10px] font-black text-brand-gold uppercase tracking-wider">
                 {currentLang === "ar" ? "3. مقارنات الأرباح والتسوية المالية" : "3. Profit Margins & Reconciliation"}
@@ -765,7 +791,7 @@ Generated automatically from Barq Cashier POS System! ⚡`;
             <div className="space-y-2 text-xs divide-y divide-neutral-900/40">
               <div className="flex justify-between pt-1">
                 <span className="text-netrual-500">{currentLang === "ar" ? "تكلفة شراء البضاعة المباعة (COGS):" : "Cost of Goods Sold (COGS):"}</span>
-                <span className="text-neutral-300 font-bold font-mono">{financeAudit.cogs.toFixed(0)} {translatedCurrency}</span>
+                <span className="text-slate-600 font-bold font-mono">{financeAudit.cogs.toFixed(0)} {translatedCurrency}</span>
               </div>
               <div className="flex justify-between pt-1.5">
                 <span className="text-netrual-500">{currentLang === "ar" ? "صافي تدفق السيولة والدرج:" : "Net Treasury Cashflow:"}</span>
@@ -773,8 +799,8 @@ Generated automatically from Barq Cashier POS System! ⚡`;
                   {financeAudit.netCashflow.toFixed(0)} {translatedCurrency}
                 </span>
               </div>
-              <div className="flex justify-between pt-1.5 border-t border-dashed border-neutral-800">
-                <span className="text-neutral-400 font-extrabold">{currentLang === "ar" ? "صافي الدخل الربحي المحاسبي:" : "Accrued Net Profit:"}</span>
+              <div className="flex justify-between pt-1.5 border-t border-dashed border-slate-200">
+                <span className="text-slate-600 font-extrabold">{currentLang === "ar" ? "صافي الدخل الربحي المحاسبي:" : "Accrued Net Profit:"}</span>
                 <span className={`font-black font-mono ${netProfit >= 0 ? "text-brand-emerald" : "text-brand-coral"}`}>
                   {netProfit.toFixed(0)} {translatedCurrency}
                 </span>
@@ -788,8 +814,8 @@ Generated automatically from Barq Cashier POS System! ⚡`;
       <div className="flex-grow grid grid-cols-1 lg:grid-cols-3 gap-4 min-h-[450px] shrink-0">
         
         {/* Top Products rank checklist */}
-        <div className="bg-bg-card border border-neutral-900 p-4 rounded-2xl flex flex-col h-[400px] lg:h-full overflow-hidden">
-          <h4 className="text-xs font-black text-neutral-300 mb-3 flex items-center gap-2 shrink-0">
+        <div className="bg-bg-card border border-slate-200 p-4 rounded-2xl flex flex-col h-[400px] lg:h-full overflow-hidden">
+          <h4 className="text-xs font-black text-slate-600 mb-3 flex items-center gap-2 shrink-0">
             <Award size={14} className="text-brand-gold font-black" />
             <span>{currentLang === "ar" ? "المنتجات الأكثر رواجاً ومبيعاً" : "Top Best Selling Products"}</span>
           </h4>
@@ -800,9 +826,9 @@ Generated automatically from Barq Cashier POS System! ⚡`;
               return (
                 <div 
                   key={index}
-                  className="flex items-center gap-3 bg-neutral-950/20 border border-neutral-900/60 p-2.5 rounded-xl text-neutral-300"
+                  className="flex items-center gap-3 bg-white border border-slate-200 p-2.5 rounded-xl text-slate-600"
                 >
-                  <div className={`w-6 h-6 rounded-lg font-black text-center flex items-center justify-center shrink-0 border ${bgColors[index] || "bg-bg-float/40 border-neutral-850 text-neutral-500"}`}>
+                  <div className={`w-6 h-6 rounded-lg font-black text-center flex items-center justify-center shrink-0 border ${bgColors[index] || "bg-bg-float/40 border-slate-300 text-slate-500"}`}>
                     {index + 1}
                   </div>
                   <span className="text-xl shrink-0 w-8 h-8 rounded-lg flex items-center justify-center bg-bg-float/40 overflow-hidden">
@@ -813,15 +839,15 @@ Generated automatically from Barq Cashier POS System! ⚡`;
                     )}
                   </span>
                   <div className="flex-grow min-w-0 leading-tight">
-                    <span className="font-extrabold text-neutral-100 truncate block text-xs">{p.name}</span>
-                    <span className="text-[10px] text-neutral-500 font-bold">{p.qty} {currentLang === "ar" ? "قطعة مباعة" : "units sold"}</span>
+                    <span className="font-extrabold text-slate-700 truncate block text-xs">{p.name}</span>
+                    <span className="text-[10px] text-slate-500 font-bold">{p.qty} {currentLang === "ar" ? "قطعة مباعة" : "units sold"}</span>
                   </div>
                   <span className="text-xs font-black text-brand-emerald ltr shrink-0">{p.rev.toFixed(0)} {translatedCurrency}</span>
                 </div>
               );
             })}
             {topProducts.length === 0 && (
-              <div className="text-center py-10 text-neutral-500">
+              <div className="text-center py-10 text-slate-500">
                 {currentLang === "ar" ? "لا يوجد سجل مبيعات متوفر حالياً." : "No sold items history logged."}
               </div>
             )}
@@ -829,16 +855,16 @@ Generated automatically from Barq Cashier POS System! ⚡`;
         </div>
 
         {/* Previous sales register log table (2-widths span) or Inventory Movement */}
-        <div className="lg:col-span-2 bg-neutral-950/20 border border-neutral-900 rounded-2xl flex flex-col h-[400px] lg:h-full overflow-hidden">
-          <div className="p-3 border-b border-neutral-900 flex justify-between items-center bg-neutral-950/40 shrink-0">
+        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl flex flex-col h-[400px] lg:h-full overflow-hidden">
+          <div className="p-3 border-b border-slate-200 flex justify-between items-center bg-white shrink-0">
             <div className="flex gap-1.5">
               <button
                 type="button"
                 onClick={() => setActiveTableTab("invoices")}
                 className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer transition-all ${
                   activeTableTab === "invoices"
-                    ? "bg-brand-primary text-white shadow-sm shadow-brand-primary/20"
-                    : "text-neutral-400 hover:text-white"
+                    ? "bg-brand-primary text-slate-800 shadow-sm shadow-brand-primary/20"
+                    : "text-slate-600 hover:text-slate-800"
                 }`}
               >
                 <Receipt size={13} />
@@ -850,8 +876,8 @@ Generated automatically from Barq Cashier POS System! ⚡`;
                 onClick={() => setActiveTableTab("inventory")}
                 className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer transition-all ${
                   activeTableTab === "inventory"
-                    ? "bg-brand-secondary text-white shadow-sm shadow-brand-secondary/20"
-                    : "text-neutral-400 hover:text-white"
+                    ? "bg-brand-secondary text-slate-800 shadow-sm shadow-brand-secondary/20"
+                    : "text-slate-600 hover:text-slate-800"
                 }`}
               >
                 <Package size={13} />
@@ -859,7 +885,7 @@ Generated automatically from Barq Cashier POS System! ⚡`;
               </button>
             </div>
             
-            <span className="text-[10px] text-neutral-500 font-bold hidden sm:inline">
+            <span className="text-[10px] text-slate-500 font-bold hidden sm:inline">
               {activeTableTab === "invoices" 
                 ? (currentLang === "ar" ? "آخر 30 فاتورة مبسطة" : "Last 30 simplified invoices")
                 : (currentLang === "ar" ? "تتبع كميات (البدائي، المباع، المتبقي)" : "Track quantities (Initial, Sold, Remaining)")
@@ -871,7 +897,7 @@ Generated automatically from Barq Cashier POS System! ⚡`;
             {activeTableTab === "invoices" ? (
               <table className="w-full text-start text-xs" dir={currentLang === "ar" ? "rtl" : "ltr"}>
                 <thead>
-                  <tr className="bg-bg-input text-neutral-500 border-b border-neutral-900 text-[10px] font-bold">
+                  <tr className="bg-bg-input text-slate-500 border-b border-slate-200 text-[10px] font-bold">
                     <th className="p-3 text-start">{currentLang === "ar" ? "رقم الفاتورة" : "Invoice No."}</th>
                     <th className="p-3 text-start">{currentLang === "ar" ? "العميل" : "Customer"}</th>
                     <th className="p-3 text-start">{currentLang === "ar" ? "طريقة الدفع" : "Payment Method"}</th>
@@ -883,25 +909,25 @@ Generated automatically from Barq Cashier POS System! ⚡`;
                 </thead>
                 <tbody className="divide-y divide-neutral-900/40">
                   {[...filterSales].reverse().slice(0, 30).map((s, idx) => (
-                    <tr key={idx} className="hover:bg-bg-card-hover transition-colors text-neutral-300">
+                    <tr key={idx} className="hover:bg-bg-card-hover transition-colors text-slate-600">
                       <td className="p-2.5 font-bold text-brand-primary text-start">{s.num}</td>
                       <td className="p-2.5 max-w-[100px] truncate text-start">{s.customer}</td>
                       <td className="p-2.5 text-start">
-                        <span className="px-2 py-0.5 rounded bg-bg-float border border-neutral-850 text-neutral-400 text-[10px]">
+                        <span className="px-2 py-0.5 rounded bg-bg-float border border-slate-300 text-slate-600 text-[10px]">
                           {s.method}
                         </span>
                       </td>
-                      <td className="p-2.5 text-center text-neutral-500 font-bold">
+                      <td className="p-2.5 text-center text-slate-500 font-bold">
                         {s.items.length} {currentLang === "ar" ? "قطع" : "items"}
                       </td>
                       <td className="p-2.5 text-end font-black text-brand-emerald ltr">{s.total.toFixed(2)}</td>
-                      <td className="p-2.5 text-neutral-500 text-[10px] text-start">
+                      <td className="p-2.5 text-slate-500 text-[10px] text-start">
                         {new Date(s.date).toLocaleString(currentLang === "ar" ? "ar-SA" : "en-US", { hour: "numeric", minute: "numeric", month: "short", day: "numeric" })}
                       </td>
                       <td className="p-2.5 text-center">
                         <button
                           onClick={() => onReprintReceipt(s)}
-                          className="p-1 text-neutral-400 hover:text-brand-primary hover:bg-neutral-800 rounded transition-colors cursor-pointer"
+                          className="p-1 text-slate-600 hover:text-brand-primary hover:bg-slate-100 rounded transition-colors cursor-pointer"
                           title={currentLang === "ar" ? "أعد عرض وطباعة الإيصال" : "Reprint & view receipt"}
                         >
                           <Printer size={12} />
@@ -911,7 +937,7 @@ Generated automatically from Barq Cashier POS System! ⚡`;
                   ))}
                   {filterSales.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="p-6 text-center text-neutral-500">
+                      <td colSpan={7} className="p-6 text-center text-slate-500">
                         {currentLang === "ar" ? "قائمة المبيعات فارغة للفترة المحددة مسبقاً." : "Sales transaction history is clean or empty for the selected period."}
                       </td>
                     </tr>
@@ -921,7 +947,7 @@ Generated automatically from Barq Cashier POS System! ⚡`;
             ) : (
               <table className="w-full text-start text-xs" dir={currentLang === "ar" ? "rtl" : "ltr"}>
                 <thead>
-                  <tr className="bg-bg-input text-neutral-500 border-b border-neutral-900 text-[10px] font-bold">
+                  <tr className="bg-bg-input text-slate-500 border-b border-slate-200 text-[10px] font-bold">
                     <th className="p-3 text-start">{currentLang === "ar" ? "المنتج" : "Product"}</th>
                     <th className="p-3 text-center">{currentLang === "ar" ? "كان متوفر (مخزون أولي)" : "Initial Stock"}</th>
                     <th className="p-3 text-center">{currentLang === "ar" ? "الكمية المباعة" : "Sold Qty"}</th>
@@ -931,7 +957,7 @@ Generated automatically from Barq Cashier POS System! ⚡`;
                 </thead>
                 <tbody className="divide-y divide-neutral-900/40">
                   {inventoryMovement.map((item) => (
-                    <tr key={item.id} className="hover:bg-bg-card-hover transition-colors text-neutral-300">
+                    <tr key={item.id} className="hover:bg-bg-card-hover transition-colors text-slate-600">
                       <td className="p-2.5 text-start font-bold">
                         <div className="flex items-center gap-2.5">
                           <span className="text-xl shrink-0 w-8 h-8 rounded bg-bg-float flex items-center justify-center overflow-hidden">
@@ -942,22 +968,22 @@ Generated automatically from Barq Cashier POS System! ⚡`;
                             )}
                           </span>
                           <div className="min-w-0">
-                            <span className="text-neutral-100 truncate block text-xs">{item.name}</span>
-                            <span className="text-[10px] text-neutral-500 block font-bold">{item.category}</span>
+                            <span className="text-slate-700 truncate block text-xs">{item.name}</span>
+                            <span className="text-[10px] text-slate-500 block font-bold">{item.category}</span>
                           </div>
                         </div>
                       </td>
 
-                      <td className="p-2.5 text-center font-extrabold text-neutral-400 font-mono text-sm">
-                        {item.initialQty} <span className="text-[10px] text-neutral-500 font-sans">{currentLang === "ar" ? "قطعة" : "pcs"}</span>
+                      <td className="p-2.5 text-center font-extrabold text-slate-600 font-mono text-sm">
+                        {item.initialQty} <span className="text-[10px] text-slate-500 font-sans">{currentLang === "ar" ? "قطعة" : "pcs"}</span>
                       </td>
 
                       <td className="p-2.5 text-center font-extrabold text-brand-emerald font-mono text-sm">
-                        {item.soldQty} <span className="text-[10px] text-neutral-500 font-sans">{currentLang === "ar" ? "قطعة" : "pcs"}</span>
+                        {item.soldQty} <span className="text-[10px] text-slate-500 font-sans">{currentLang === "ar" ? "قطعة" : "pcs"}</span>
                       </td>
 
                       <td className={`p-2.5 text-center font-black font-mono text-sm ${item.currentQty <= 0 ? "text-brand-coral" : item.currentQty <= 5 ? "text-brand-gold" : "text-brand-secondary"}`}>
-                        {item.currentQty} <span className="text-[10px] text-neutral-500 font-sans">{currentLang === "ar" ? "قطعة" : "pcs"}</span>
+                        {item.currentQty} <span className="text-[10px] text-slate-500 font-sans">{currentLang === "ar" ? "قطعة" : "pcs"}</span>
                       </td>
 
                       <td className="p-2.5 text-center">
@@ -981,7 +1007,7 @@ Generated automatically from Barq Cashier POS System! ⚡`;
                   ))}
                   {inventoryMovement.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="p-6 text-center text-neutral-500">
+                      <td colSpan={5} className="p-6 text-center text-slate-500">
                         {currentLang === "ar" ? "لا توجد منتجات مسجلة في الكتالوج لعرض تقاريرها." : "No registered products found in catalog."}
                       </td>
                     </tr>
@@ -994,6 +1020,7 @@ Generated automatically from Barq Cashier POS System! ⚡`;
 
       </div>
 
+      <ReportsSignature lang={currentLang} />
     </div>
   );
 };

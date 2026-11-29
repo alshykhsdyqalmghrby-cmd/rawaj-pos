@@ -7,7 +7,7 @@ import React, { useState } from "react";
 import { ShieldCheck, Eye, EyeOff, Rocket, LogIn, Globe, Key, Mail, Phone, Store, HelpCircle, Zap } from "lucide-react";
 import { Account } from "../types";
 import { TRANSLATIONS, LanguageCode } from "../translations";
-import { getBaseApiUrl, robustFetch } from "../utils/api";
+import { getBaseApiUrl, robustFetch, getDeviceId } from "../utils/api";
 import { PrivacyConsentModal, PRIVACY_POLICY_URL } from "./PrivacyConsentModal";
 
 const COUNTRIES = [
@@ -56,24 +56,6 @@ const normalizePhone = (phone: string): string => {
   return normalized.replace(/[^0-9]/g, "");
 };
 
-const isLifetimePassword = (pwd: string): boolean => {
-  if (!pwd) return false;
-  const clean = pwd.trim().toLowerCase().replace(/[\s.-]/g, "");
-  return clean === "394979life" || clean === "life394979" || clean === "394979forever" || clean === "394979vip" || pwd.trim() === "394979 Life" || pwd.trim() === "394979Life";
-};
-
-const isOneYearPassword = (pwd: string): boolean => {
-  if (!pwd) return false;
-  const clean = pwd.trim().toLowerCase().replace(/[\s.-]/g, "");
-  return clean === "394979ss" || clean === "ss394979" || pwd.trim() === "394979 Ss" || pwd.trim() === "394979Ss";
-};
-
-const isTrialPassword = (pwd: string): boolean => {
-  if (!pwd) return false;
-  const clean = pwd.trim();
-  return clean === "394979" || clean === "111111";
-};
-
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   onLoginSuccess,
   accounts,
@@ -90,6 +72,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [loginIdentifier, setLoginIdentifier] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [challenge, setChallenge] = useState<{ id: string; email: string } | null>(null);
+  const [verifyCode, setVerifyCode] = useState("");
+  const [verifying, setVerifying] = useState(false);
 
   // New account registration fields
   const [regName, setRegName] = useState("");
@@ -134,6 +119,35 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     }, 7000);
   };
 
+  const handleVerifyDevice = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!challenge || verifyCode.trim().length < 6) return;
+    setVerifying(true);
+    try {
+      const res = await robustFetch("/api/auth/verify-device", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ challengeId: challenge.id, code: verifyCode.trim(), deviceId: getDeviceId() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && data.account) {
+        const cur = JSON.parse(localStorage.getItem("accounts") || "{}");
+        cur[data.account.phone] = data.account; cur[data.account.tenantId] = data.account;
+        localStorage.setItem("accounts", JSON.stringify(cur));
+        localStorage.setItem("nx_active_tenant", data.account.tenantId);
+        if (data.token) { try { localStorage.setItem("nx_auth_token", data.token); } catch (_) {} }
+        setChallenge(null);
+        showFeedback(currentLang === "ar" ? "🎉 تم التحقق وتسجيل الدخول!" : "🎉 Verified, logging in!", "success");
+        setTimeout(() => onLoginSuccess(data.account.tenantId), 500);
+      } else {
+        showFeedback(`❌ ${data.error || (currentLang === "ar" ? "تعذر التحقق" : "Verification failed")}`);
+        if (res.status === 429 || res.status === 400) setChallenge(null);
+      }
+    } catch (_) {
+      showFeedback(currentLang === "ar" ? "❌ تعذر الاتصال بالخادم" : "❌ Server unreachable");
+    } finally { setVerifying(false); }
+  };
+
   const handleLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (lockoutSecs > 0) return;
@@ -151,137 +165,24 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       return;
     }
 
-    // 1. Super Admin Bypass (01003444138)
-    if ((cleanId === "01003444138" || identifier === "01003444138") && (password === "394979" || password === ".Ss394979.")) {
-      const superAdminAcc: Account = {
-        phone: "01003444138",
-        code: "394979",
-        tenantId: "01003444138",
-        storeName: "لوحة التحكم الرئيسية",
-        storeType: "إداري",
-        createdAt: new Date().toISOString(),
-        email: "alshykhsdyqalmghrby@gmail.com",
-        trialStartDate: new Date().toISOString(),
-        trialEndDate: new Date(Date.now() + 100 * 365 * 24 * 60 * 60 * 1000).toISOString(),
-        isSubscribed: true,
-        subscriptionStatus: "active",
-        suspended: false
-      };
-
-      const savedAccountsStr = localStorage.getItem("accounts") || "{}";
-      const currentAccounts = JSON.parse(savedAccountsStr);
-      currentAccounts[superAdminAcc.phone] = superAdminAcc;
-      localStorage.setItem("accounts", JSON.stringify(currentAccounts));
-      localStorage.setItem("nx_active_tenant", superAdminAcc.tenantId);
-      localStorage.setItem("nx_g_admin_pin", "394979");
-      
-      showFeedback(currentLang === "ar" ? "🎉 تم تسجيل الدخول بنجاح للمدير العام!" : "🎉 Logged in successfully!", "success");
-      setTimeout(() => onLoginSuccess(superAdminAcc.tenantId), 600);
-      return;
-    }
-
-    // 2. Direct Account: Phone 01026867554 with Password 394979 (Full 1 Year Active)
-    if ((cleanId === "01026867554" || identifier.includes("01026867554") || cleanId.endsWith("1026867554")) && isTrialPassword(password)) {
-      const now = new Date();
-      const trialAcc: Account = {
-        phone: "01026867554",
-        code: "394979",
-        tenantId: "01026867554",
-        storeName: "حساب متجر (01026867554)",
-        storeType: "نظام نقاط البيع Windows POS",
-        createdAt: now.toISOString(),
-        email: "pos01026867554@nexuspos.com",
-        trialStartDate: now.toISOString(),
-        trialEndDate: new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-        isSubscribed: true,
-        subscriptionStatus: "active",
-        suspended: false
-      };
-
-      const savedAccountsStr = localStorage.getItem("accounts") || "{}";
-      const currentAccounts = JSON.parse(savedAccountsStr);
-      currentAccounts[trialAcc.phone] = trialAcc;
-      localStorage.setItem("accounts", JSON.stringify(currentAccounts));
-      localStorage.setItem("nx_active_tenant", trialAcc.tenantId);
-      
-      showFeedback(currentLang === "ar" ? "🎉 تم تسجيل الدخول وتفعيل ترخيص سنة كاملة بنجاح!" : "🎉 Logged in and 1-Year license activated!", "success");
-      setTimeout(() => onLoginSuccess(trialAcc.tenantId), 600);
-      return;
-    }
-
-    // 2.5 Lifetime License Activation: Any Random Phone with Lifetime Password (394979 Life)
-    if (isLifetimePassword(password) && cleanId) {
-      const now = new Date();
-      const lifeAcc: Account = {
-        phone: cleanId,
-        code: password,
-        tenantId: cleanId,
-        storeName: `متجر برق ${cleanId}`,
-        storeType: "نظام كاشير Windows POS",
-        createdAt: now.toISOString(),
-        email: `${cleanId}@nexuspos.com`,
-        trialStartDate: now.toISOString(),
-        trialEndDate: new Date(now.getTime() + 100 * 365 * 24 * 60 * 60 * 1000).toISOString(),
-        isSubscribed: true,
-        subscriptionStatus: "active",
-        tier: "lifetime",
-        subscriptionExpiresAt: "lifetime",
-        suspended: false
-      };
-
-      const savedAccountsStr = localStorage.getItem("accounts") || "{}";
-      const currentAccounts = JSON.parse(savedAccountsStr);
-      currentAccounts[lifeAcc.phone] = lifeAcc;
-      currentAccounts[cleanId] = lifeAcc;
-      localStorage.setItem("accounts", JSON.stringify(currentAccounts));
-      localStorage.setItem("nx_active_tenant", lifeAcc.tenantId);
-      
-      showFeedback(currentLang === "ar" ? "🎉 تم تفعيل متجرك مدى الحياة للأبد والدخول بنجاح!" : "🎉 Lifetime license activated successfully!", "success");
-      setTimeout(() => onLoginSuccess(lifeAcc.tenantId), 600);
-      return;
-    }
-
-    // 3. 1-Year License Activation: Any Random Phone with Password 394979 Ss
-    if (isOneYearPassword(password) && cleanId) {
-      const now = new Date();
-      const oneYearAcc: Account = {
-        phone: cleanId,
-        code: password,
-        tenantId: cleanId,
-        storeName: `متجر برق ${cleanId}`,
-        storeType: "نظام كاشير Windows POS",
-        createdAt: now.toISOString(),
-        email: `${cleanId}@nexuspos.com`,
-        trialStartDate: now.toISOString(),
-        trialEndDate: new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-        isSubscribed: true,
-        subscriptionStatus: "active",
-        tier: "yearly",
-        suspended: false
-      };
-
-      const savedAccountsStr = localStorage.getItem("accounts") || "{}";
-      const currentAccounts = JSON.parse(savedAccountsStr);
-      currentAccounts[oneYearAcc.phone] = oneYearAcc;
-      currentAccounts[cleanId] = oneYearAcc;
-      localStorage.setItem("accounts", JSON.stringify(currentAccounts));
-      localStorage.setItem("nx_active_tenant", oneYearAcc.tenantId);
-      
-      showFeedback(currentLang === "ar" ? "🎉 تم تفعيل ترخيص سنة كاملة بنجاح والدخول للمتجر!" : "🎉 1-Year license activated successfully!", "success");
-      setTimeout(() => onLoginSuccess(oneYearAcc.tenantId), 600);
-      return;
-    }
+    // Note: License activation is strictly performed via official license codes generated by the admin in the subscriptions view
 
     // 4. Standard Login Flow with Cloud & Local Fallback
     try {
       const res = await robustFetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier, password })
+        body: JSON.stringify({ identifier, password, deviceId: getDeviceId() })
       });
 
       if (res.ok) {
         const data = await res.json();
+        if (data.needsVerification && data.challengeId) {
+          setChallenge({ id: data.challengeId, email: data.maskedEmail || "" });
+          setVerifyCode("");
+          showFeedback(currentLang === "ar" ? "📧 أرسلنا رمز تحقق إلى بريدك المسجّل" : "📧 We sent a verification code to your email", "success");
+          return;
+        }
         if (data.success && data.account) {
           const savedAccStr = localStorage.getItem("accounts") || "{}";
           const currentAccounts = JSON.parse(savedAccStr);
@@ -290,6 +191,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           if (cleanId) currentAccounts[cleanId] = data.account;
           localStorage.setItem("accounts", JSON.stringify(currentAccounts));
           localStorage.setItem("nx_active_tenant", data.account.tenantId);
+          if (data.token) {
+            try { localStorage.setItem("nx_auth_token", data.token); } catch (_) {}
+          }
 
           setConsecutiveAttempts(0);
           showFeedback(currentLang === "ar" ? "🎉 تم تسجيل الدخول بنجاح!" : "🎉 Login successful!", "success");
@@ -317,7 +221,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     });
 
     if (foundAccount) {
-      if (foundAccount.code === password || isOneYearPassword(password) || (foundAccount.phone === "01026867554" && isTrialPassword(password))) {
+      if (!!foundAccount.code && foundAccount.code === password) {
         setConsecutiveAttempts(0);
         localStorage.setItem("nx_active_tenant", foundAccount.tenantId);
         showFeedback(currentLang === "ar" ? "🎉 تم تسجيل الدخول بنجاح!" : "🎉 Login successful!", "success");
@@ -329,36 +233,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         showFeedback(currentLang === "ar" ? `❌ كلمة المرور خاطئة! متبقي لديك ${4 - nextAttempts} محاولات.` : `❌ Incorrect password!`);
         return;
       }
-    }
-
-    // Auto register if fresh number and trial/1-year password
-    if (cleanId && (isTrialPassword(password) || isOneYearPassword(password))) {
-      const isYearly = isOneYearPassword(password);
-      const now = new Date();
-      const autoAcc: Account = {
-        phone: cleanId,
-        code: password,
-        tenantId: cleanId,
-        storeName: `متجر ${cleanId}`,
-        storeType: "نظام نقاط البيع Windows POS",
-        createdAt: now.toISOString(),
-        email: `${cleanId}@nexuspos.com`,
-        trialStartDate: now.toISOString(),
-        trialEndDate: new Date(now.getTime() + (isYearly ? 365 : 30) * 24 * 60 * 60 * 1000).toISOString(),
-        isSubscribed: isYearly,
-        subscriptionStatus: isYearly ? "active" : "trialing",
-        suspended: false
-      };
-
-      const savedAccountsStr = localStorage.getItem("accounts") || "{}";
-      const currentAccounts = JSON.parse(savedAccountsStr);
-      currentAccounts[autoAcc.phone] = autoAcc;
-      localStorage.setItem("accounts", JSON.stringify(currentAccounts));
-      localStorage.setItem("nx_active_tenant", autoAcc.tenantId);
-
-      showFeedback(currentLang === "ar" ? "🎉 تم تسجيل متجرك الجديد وتفعيله بنجاح!" : "🎉 Store registered and activated successfully!", "success");
-      setTimeout(() => onLoginSuccess(autoAcc.tenantId), 600);
-      return;
     }
 
     showFeedback(currentLang === "ar" ? "❌ الحساب غير مسجل أو كلمة المرور غير صحيحة! يمكنك إنشاء حساب جديد بالضغط على تبويب تسجيل متجر جديد." : "❌ Account not registered or incorrect password!");
@@ -397,36 +271,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     }
     if (regPassword !== regConfirmPassword) {
       showFeedback(currentLang === "ar" ? "⚠️ كلمتا المرور غير متطابقتين!" : "⚠️ Passwords do not match!");
-      return;
-    }
-
-    // Check if registering admin user directly
-    const absoluteCleanPhone = normalizePhone(regPhone);
-    if ((absoluteCleanPhone === "01003444138" || absoluteCleanPhone === "1003444138" || fullPhone.includes("01003444138")) && regPassword === "394979") {
-      showFeedback(currentLang === "ar" ? "🎉 أهلاً بك يا مدير! جاري توجيهك للوحة التحكم الرئيسية..." : "🎉 Welcome Admin! Redirecting you to the master dashboard...", "success");
-      setTimeout(() => {
-        const superAdminAcc: Account = {
-          phone: "01003444138",
-          code: "394979",
-          tenantId: "01003444138",
-          storeName: "لوحة التحكم الرئيسية",
-          storeType: "إداري",
-          createdAt: new Date().toISOString(),
-          email: "alshykhsdyqalmghrby@gmail.com",
-          trialStartDate: new Date().toISOString(),
-          trialEndDate: new Date(Date.now() + 100 * 365 * 24 * 60 * 60 * 1000).toISOString(),
-          isSubscribed: true,
-          subscriptionStatus: "active",
-          suspended: false
-        };
-
-        const savedAccountsStr = localStorage.getItem("accounts") || "{}";
-        const currentAccounts = JSON.parse(savedAccountsStr);
-        currentAccounts[superAdminAcc.phone] = superAdminAcc;
-        localStorage.setItem("accounts", JSON.stringify(currentAccounts));
-        localStorage.setItem("nx_g_admin_pin", "394979");
-        onLoginSuccess(superAdminAcc.tenantId);
-      }, 1200);
       return;
     }
 
@@ -542,27 +386,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           <div className="w-20 h-20 rounded-2xl overflow-hidden shadow-lg shadow-teal-500/20 border-2 border-teal-500/30 mb-3 bg-white p-1 flex items-center justify-center">
             <img 
               src="/icon.png" 
-              alt="برق كاشير" 
+              alt="رواج"
               className="w-full h-full object-contain rounded-xl"
             />
           </div>
           <h1 className="text-xl font-black bg-gradient-to-l from-teal-900 to-emerald-700 bg-clip-text text-transparent tracking-wider flex items-center gap-1.5">
             <span>{t.nexusPos}</span>
-            <span className="text-[#0da19c] animate-pulse">⚡</span>
+            <span className="text-[#2f8a7d] animate-pulse">⚡</span>
           </h1>
           <p className="text-[10px] text-teal-700/80 mt-1 text-center font-bold">
             {currentLang === "ar" ? "نظام كاشير مالي مكتبي وسحابي سريع للنمو والتشغيل" : "Fast cashier system for instant growth and operations"}
           </p>
-        </div>
-
-        {/* ACCOUNT STATUS ADVISORY NOTE */}
-        <div className="bg-teal-50 border border-teal-150 rounded-xl px-3 py-2 mb-5 text-[9px] text-teal-800 font-bold flex items-center gap-2">
-          <ShieldCheck size={14} className="text-teal-600 shrink-0" />
-          <span>
-            {currentLang === "ar" 
-              ? "🔒 تم تحديث نظام الأمان بالكامل إلى نظام كلمات المرور لخدمتك حقيقياً ومجاناً." 
-              : "🔒 Security protocol successfully upgraded to cost-free secure password scheme."}
-          </span>
         </div>
 
         {/* TABS - HIDE TABS ON FORGOT PASSWORD SCREEN */}
@@ -618,7 +452,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         )}
 
         {/* LOGIN TAB */}
-        {tab === "login" && (
+        {tab === "login" && challenge && (
+          <form onSubmit={handleVerifyDevice} className="space-y-4 text-right">
+            <div className="p-3 rounded-xl bg-teal-50 border border-teal-100 text-xs font-bold text-teal-900 leading-relaxed">
+              {currentLang === "ar" ? `هذا جهاز جديد. أرسلنا رمزاً من 6 أرقام إلى ${challenge.email}. أدخله لإكمال الدخول (صالح 10 دقائق).` : `New device. We sent a 6-digit code to ${challenge.email}. Enter it to continue (valid 10 minutes).`}
+            </div>
+            <input inputMode="numeric" autoFocus maxLength={6} value={verifyCode} onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ""))} dir="ltr" placeholder="000000" className="w-full text-center tracking-[0.5em] text-xl font-black rounded-xl border-2 border-teal-100 bg-white py-3 focus:outline-none focus:border-teal-500" />
+            <button type="submit" disabled={verifying || verifyCode.length < 6} className="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-sm cursor-pointer disabled:opacity-40">{verifying ? "…" : currentLang === "ar" ? "تأكيد الجهاز والدخول" : "Verify & log in"}</button>
+            <button type="button" onClick={() => { setChallenge(null); setVerifyCode(""); }} className="w-full text-xs font-bold text-slate-500 cursor-pointer">{currentLang === "ar" ? "رجوع" : "Back"}</button>
+          </form>
+        )}
+
+        {tab === "login" && !challenge && (
           <form onSubmit={handleLogin} className="space-y-4 text-right">
             <div>
               <label className="text-[10px] font-black text-teal-950 block mb-1.5 text-right font-bold">
@@ -689,6 +534,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               <span>{t.login}</span>
             </button>
 
+
+
             {/* PRIVACY POLICY DISCLAIMER BELOW LOGIN BUTTON */}
             <div className="pt-1 text-center">
               <p className="text-[10px] text-teal-800 font-bold leading-tight">
@@ -698,7 +545,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowPrivacyModal(true)}
-                      className="text-[#0da19c] font-black underline hover:text-teal-700 cursor-pointer inline-flex items-center gap-0.5"
+                      className="text-[#2f8a7d] font-black underline hover:text-teal-700 cursor-pointer inline-flex items-center gap-0.5"
                     >
                       سياسة الخصوصية وشروط الاستخدام
                     </button>
@@ -709,7 +556,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowPrivacyModal(true)}
-                      className="text-[#0da19c] font-black underline hover:text-teal-700 cursor-pointer inline-flex items-center gap-0.5"
+                      className="text-[#2f8a7d] font-black underline hover:text-teal-700 cursor-pointer inline-flex items-center gap-0.5"
                     >
                       Privacy Policy & Terms
                     </button>
@@ -731,7 +578,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 placeholder={t.storeNamePlaceholder}
                 value={regName}
                 onChange={(e) => setRegName(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border-2 border-teal-100 bg-[#f2fbf9] text-teal-950 focus:outline-none focus:border-teal-500 text-xs text-right font-bold"
+                className="w-full px-3 py-2 rounded-xl border-2 border-teal-100 bg-[#f3f6f5] text-teal-950 focus:outline-none focus:border-teal-500 text-xs text-right font-bold"
               />
             </div>
 
@@ -745,7 +592,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 placeholder="owner@example.com"
                 value={regEmail}
                 onChange={(e) => setRegEmail(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border-2 border-teal-100 bg-[#f2fbf9] text-teal-950 focus:outline-none focus:border-teal-500 text-xs text-right font-mono font-bold"
+                className="w-full px-3 py-2 rounded-xl border-2 border-teal-100 bg-[#f3f6f5] text-teal-950 focus:outline-none focus:border-teal-500 text-xs text-right font-mono font-bold"
               />
             </div>
 
@@ -780,7 +627,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               <select
                 value={regType}
                 onChange={(e) => setRegType(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border-2 border-teal-100 bg-[#f2fbf9] text-teal-950 focus:outline-none focus:border-teal-500 text-xs font-black cursor-pointer text-right"
+                className="w-full px-3 py-2 rounded-xl border-2 border-teal-100 bg-[#f3f6f5] text-teal-950 focus:outline-none focus:border-teal-500 text-xs font-black cursor-pointer text-right"
               >
                 <option value="مطعم / كافيه" className="bg-white text-teal-950">🍔 مطعم / كافيه</option>
                 <option value="سوبرماركت / بقالة" className="bg-white text-teal-950">🛒 سوبرماركت / بقالة</option>
@@ -788,6 +635,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 <option value="إلكترونيات" className="bg-white text-teal-950">🔋 إلكترونيات</option>
                 <option value="ملابس وأزياء" className="bg-white text-teal-950">👗 ملابس وأزياء</option>
                 <option value="محل عطور" className="bg-white text-teal-950">🌸 محل عطور</option>
+                <option value="مصنع / ورشة" className="bg-white text-teal-950">🏭 مصنع / ورشة إنتاج</option>
+                <option value="مكتب محاماة" className="bg-white text-teal-950">⚖️ مكتب محاماة</option>
+                <option value="مكتب محاسبة" className="bg-white text-teal-950">📒 مكتب محاسبة / خدمات مالية</option>
+                <option value="مقاولات وإنشاءات" className="bg-white text-teal-950">🏗️ شركة مقاولات</option>
+                <option value="مكتب هندسي" className="bg-white text-teal-950">📐 مكتب هندسي / استشارات</option>
+                <option value="عيادة / مركز طبي" className="bg-white text-teal-950">🩺 عيادة / مركز طبي</option>
                 <option value="أخرى" className="bg-white text-teal-950">🏪 أخرى</option>
               </select>
             </div>
@@ -825,7 +678,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 placeholder="••••••••"
                 value={regConfirmPassword}
                 onChange={(e) => setRegConfirmPassword(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border-2 border-teal-100 bg-[#f2fbf9] text-teal-950 focus:outline-none focus:border-teal-500 text-xs text-right font-mono font-bold"
+                className="w-full px-3 py-2.5 rounded-xl border-2 border-teal-100 bg-[#f3f6f5] text-teal-950 focus:outline-none focus:border-teal-500 text-xs text-right font-mono font-bold"
               />
             </div>
 
@@ -846,7 +699,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowPrivacyModal(true)}
-                      className="text-[#0da19c] font-black underline hover:text-teal-700 cursor-pointer inline-flex items-center gap-0.5"
+                      className="text-[#2f8a7d] font-black underline hover:text-teal-700 cursor-pointer inline-flex items-center gap-0.5"
                     >
                       سياسة الخصوصية وشروط الاستخدام
                     </button>
@@ -857,7 +710,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowPrivacyModal(true)}
-                      className="text-[#0da19c] font-black underline hover:text-teal-700 cursor-pointer inline-flex items-center gap-0.5"
+                      className="text-[#2f8a7d] font-black underline hover:text-teal-700 cursor-pointer inline-flex items-center gap-0.5"
                     >
                       Privacy Policy & Terms
                     </button>
@@ -909,7 +762,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 placeholder="owner@example.com"
                 value={forgotEmail}
                 onChange={(e) => setForgotEmail(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border-2 border-teal-100 bg-[#f2fbf9] text-teal-950 focus:outline-none focus:border-teal-500 text-xs text-right font-mono font-bold"
+                className="w-full px-3 py-2 rounded-xl border-2 border-teal-100 bg-[#f3f6f5] text-teal-950 focus:outline-none focus:border-teal-500 text-xs text-right font-mono font-bold"
               />
             </div>
 
@@ -946,7 +799,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 placeholder="••••••••"
                 value={newPasswordConfirm}
                 onChange={(e) => setNewPasswordConfirm(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border-2 border-teal-100 bg-[#f2fbf9] text-teal-950 focus:outline-none focus:border-teal-500 text-xs text-right font-mono font-bold"
+                className="w-full px-3 py-2.5 rounded-xl border-2 border-teal-100 bg-[#f3f6f5] text-teal-950 focus:outline-none focus:border-teal-500 text-xs text-right font-mono font-bold"
               />
             </div>
 

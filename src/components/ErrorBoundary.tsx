@@ -50,7 +50,7 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
             
             <h2 className="text-xl font-black text-teal-300">
-              برق كاشير - تعذر تحميل الشاشة
+              رواج - تعذر تحميل الشاشة
             </h2>
             
             <p className="text-xs text-neutral-300 leading-relaxed font-semibold">
@@ -66,7 +66,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <button
               type="button"
               onClick={this.handleReset}
-              className="w-full py-3.5 px-6 bg-gradient-to-r from-[#0da19c] to-teal-700 text-white font-black text-xs rounded-xl shadow-lg hover:brightness-110 cursor-pointer active:scale-95 transition-all"
+              className="w-full py-3.5 px-6 bg-gradient-to-r from-[#2f8a7d] to-teal-700 text-white font-black text-xs rounded-xl shadow-lg hover:brightness-110 cursor-pointer active:scale-95 transition-all"
             >
               🔄 إعادة تشغيل التطبيق (Reset & Reload)
             </button>

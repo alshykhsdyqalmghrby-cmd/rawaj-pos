@@ -165,7 +165,7 @@ export const BluetoothPrinterModal: React.FC<BluetoothPrinterModalProps> = ({
         dir={isRtl ? "rtl" : "ltr"}
       >
         {/* Header */}
-        <div className="px-6 py-4 bg-gradient-to-r from-[#0da19c]/30 via-teal-900/40 to-[#0891b2]/30 border-b border-teal-500/30 flex items-center justify-between">
+        <div className="px-6 py-4 bg-gradient-to-r from-[#2f8a7d]/30 via-teal-900/40 to-[#42618f]/30 border-b border-teal-500/30 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-teal-500/20 border border-teal-400/40 flex items-center justify-center text-teal-300 shadow-inner">
               <Bluetooth size={22} className="animate-pulse" />
@@ -355,7 +355,7 @@ export const BluetoothPrinterModal: React.FC<BluetoothPrinterModalProps> = ({
                     type="button"
                     onClick={() => handleScan("printer")}
                     disabled={isScanning}
-                    className="flex-1 py-3 px-4 bg-gradient-to-r from-[#0da19c] to-teal-700 hover:brightness-110 disabled:opacity-50 text-white font-black text-xs rounded-xl shadow-md cursor-pointer flex items-center justify-center gap-2 active:scale-95 transition-all"
+                    className="flex-1 py-3 px-4 bg-gradient-to-r from-[#2f8a7d] to-teal-700 hover:brightness-110 disabled:opacity-50 text-white font-black text-xs rounded-xl shadow-md cursor-pointer flex items-center justify-center gap-2 active:scale-95 transition-all"
                   >
                     <RefreshCw size={14} className={isScanning ? "animate-spin" : ""} />
                     <span>{isScanning ? (isRtl ? "جاري البحث..." : "Scanning...") : (isRtl ? "🔍 إقران طابعة بلوتوث جديدة" : "Pair Bluetooth Printer")}</span>
@@ -558,7 +558,7 @@ export const BluetoothPrinterModal: React.FC<BluetoothPrinterModalProps> = ({
                     type="button"
                     onClick={() => handleScan("external_device")}
                     disabled={isScanning}
-                    className="py-3 px-4 bg-gradient-to-r from-teal-600 to-[#0891b2] hover:brightness-110 disabled:opacity-50 text-white font-black text-xs rounded-xl shadow-md cursor-pointer flex items-center justify-center gap-2 active:scale-95 transition-all"
+                    className="py-3 px-4 bg-gradient-to-r from-teal-600 to-[#42618f] hover:brightness-110 disabled:opacity-50 text-white font-black text-xs rounded-xl shadow-md cursor-pointer flex items-center justify-center gap-2 active:scale-95 transition-all"
                   >
                     <Bluetooth size={14} />
                     <span>{isScanning ? (isRtl ? "جاري البحث..." : "Searching...") : (isRtl ? "🔍 إقران جهاز بلوتوث خارجي" : "Pair External Device")}</span>

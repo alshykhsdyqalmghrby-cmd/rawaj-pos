@@ -42,7 +42,9 @@ import {
   Settings, 
   AppNotification, 
   StoreBackupData, 
-  StoreSnapshot 
+  StoreSnapshot,
+  SpecialOffer,
+  StoreCustomer
 } from "../types";
 import { 
   createStoreBackupPayload, 
@@ -77,6 +79,8 @@ interface BackupModalProps {
   settings: Settings;
   customNavLabels: Record<string, { icon: string; name: string }>;
   selectedStickers: string[];
+  offers?: SpecialOffer[];
+  customers?: StoreCustomer[];
   onRestoreBackup: (backup: StoreBackupData, mode?: "replace" | "merge_products") => void;
 }
 
@@ -99,6 +103,8 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   settings,
   customNavLabels,
   selectedStickers,
+  offers = [],
+  customers = [],
   onRestoreBackup
 }) => {
   const [activeTab, setActiveTab] = useState<"export" | "import" | "snapshots">("export");
@@ -133,7 +139,9 @@ export const BackupModal: React.FC<BackupModalProps> = ({
       customReports,
       settings,
       customNavLabels,
-      selectedStickers
+      selectedStickers,
+      offers,
+      customers
     });
   }, [
     currentTenant,
@@ -150,7 +158,9 @@ export const BackupModal: React.FC<BackupModalProps> = ({
     customReports,
     settings,
     customNavLabels,
-    selectedStickers
+    selectedStickers,
+    offers,
+    customers
   ]);
 
   const jsonBackupString = React.useMemo(() => {
@@ -587,7 +597,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                   <button
                     type="button"
                     onClick={handleDownloadFile}
-                    className="flex-1 py-3 px-4 bg-gradient-to-r from-slate-800 to-slate-750 hover:from-slate-750 hover:to-slate-700 text-amber-300 border border-amber-500/40 font-black rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+                    className="flex-1 py-3 px-4 bg-gradient-to-r from-slate-800 to-slate-800 hover:from-slate-800 hover:to-slate-700 text-amber-300 border border-amber-500/40 font-black rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
                   >
                     <Download size={16} />
                     <span>{currentLang === "ar" ? "تنزيل ملف النسخة الاحتياطية الشاملة (.json)" : "Download Complete Backup File (.json)"}</span>
@@ -596,7 +606,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowDevJson(!showDevJson)}
-                    className="py-3 px-4 bg-slate-850 hover:bg-slate-800 text-slate-300 font-bold rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer transition-all border border-slate-700 shrink-0"
+                    className="py-3 px-4 bg-slate-500 hover:bg-slate-800 text-slate-300 font-bold rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer transition-all border border-slate-700 shrink-0"
                   >
                     <FileCode size={15} />
                     <span>{showDevJson ? (currentLang === "ar" ? "إخفاء كود الـ JSON" : "Hide JSON") : (currentLang === "ar" ? "خيارات المطورين المتقدمة" : "Advanced JSON")}</span>
@@ -652,7 +662,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                   <span className="text-xs font-bold text-white block mb-1">
                     {currentLang === "ar" ? "رفع ملف النسخة (.JSON)" : "Upload Backup (.JSON) File"}
                   </span>
-                  <span className="text-[10px] text-neutral-450 block mb-3">
+                  <span className="text-[10px] text-slate-500 block mb-3">
                     {currentLang === "ar" ? "اختر ملف النسخة الاحتياطية المحفوظ على جهازك" : "Select the backup file from your device"}
                   </span>
                   <label className="px-4 py-2 bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs rounded-xl cursor-pointer shadow-md transition-all active:scale-95 flex items-center gap-2">
@@ -779,7 +789,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                   value={newSnapshotTitle}
                   placeholder={currentLang === "ar" ? "تسمية نقطة الحفظ (مثال: قبل جرد نهاية الأسبوع، أو قبل التحديث)..." : "Snapshot title..."}
                   onChange={(e) => setNewSnapshotTitle(e.target.value)}
-                  className="w-full sm:flex-1 bg-bg-input border border-neutral-850 px-3.5 py-2.5 rounded-xl text-xs text-neutral-200"
+                  className="w-full sm:flex-1 bg-bg-input border border-slate-500 px-3.5 py-2.5 rounded-xl text-xs text-neutral-200"
                 />
                 <button
                   type="button"
@@ -798,7 +808,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                 </span>
 
                 {snapshots.length === 0 ? (
-                  <div className="p-8 text-center bg-bg-card border border-neutral-850 rounded-2xl text-neutral-500 text-xs">
+                  <div className="p-8 text-center bg-bg-card border border-slate-500 rounded-2xl text-neutral-500 text-xs">
                     {currentLang === "ar" ? "لا توجد نقاط حفظ سابقة مسجلة. يمكنك أخذ نقطة حفظ فورية الآن!" : "No snapshots saved yet."}
                   </div>
                 ) : (
@@ -814,7 +824,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
                           </div>
                           <div>
                             <span className="font-extrabold text-white text-xs block">{snap.title}</span>
-                            <span className="text-[10px] text-neutral-450 block font-mono">
+                            <span className="text-[10px] text-slate-500 block font-mono">
                               {new Date(snap.timestamp).toLocaleString("ar-SA")} | {snap.productsCount} {currentLang === "ar" ? "منتج" : "items"} | {snap.salesCount} {currentLang === "ar" ? "مبيعات" : "sales"}
                             </span>
                           </div>
@@ -859,7 +869,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
         </div>
 
         {/* MODAL FOOTER */}
-        <div className="px-6 py-3.5 bg-[#080d12] border-t border-neutral-850 flex items-center justify-between text-xs text-neutral-450 shrink-0">
+        <div className="px-6 py-3.5 bg-[#080d12] border-t border-slate-500 flex items-center justify-between text-xs text-slate-500 shrink-0">
           <div className="flex items-center gap-2">
             <Sparkles size={14} className="text-teal-400" />
             <span>

@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.barqpos.app.v2',
-  appName: 'برق كاشير',
+  appId: 'com.rawajpos.app.v2',
+  appName: 'رواج',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

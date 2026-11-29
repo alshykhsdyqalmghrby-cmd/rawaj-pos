@@ -81,7 +81,7 @@ export const CountrySelectorModal: React.FC<CountrySelectorModalProps> = ({
 
           <button
             onClick={onClose}
-            className="p-2 text-neutral-400 hover:text-white bg-neutral-900 hover:bg-neutral-800 border border-neutral-750 rounded-xl cursor-pointer transition-all shrink-0"
+            className="p-2 text-neutral-400 hover:text-white bg-neutral-900 hover:bg-neutral-800 border border-slate-700 rounded-xl cursor-pointer transition-all shrink-0"
           >
             <X size={18} />
           </button>
@@ -113,7 +113,7 @@ export const CountrySelectorModal: React.FC<CountrySelectorModalProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={currentLang === "ar" ? "ابحث باسم الدولة، الكود، أو العملة (مثال: مصر، KSA، EUR، ريال)..." : "Search country by name, code or currency (e.g., Egypt, KSA, EUR)..."}
-              className="w-full bg-bg-input border border-neutral-750 pr-10 pl-4 py-2.5 rounded-xl text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-teal-500 transition-colors"
+              className="w-full bg-bg-input border border-slate-700 pr-10 pl-4 py-2.5 rounded-xl text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-teal-500 transition-colors"
             />
             {searchQuery && (
               <button
@@ -167,7 +167,7 @@ export const CountrySelectorModal: React.FC<CountrySelectorModalProps> = ({
                   className={`p-3 rounded-xl border text-right transition-all flex flex-col justify-between cursor-pointer group relative overflow-hidden ${
                     isSelected
                       ? "bg-gradient-to-br from-teal-950/60 to-indigo-950/60 border-teal-500 shadow-lg shadow-teal-500/10 text-white"
-                      : "bg-neutral-900/60 hover:bg-neutral-850/80 border-neutral-800 hover:border-neutral-700 text-neutral-300"
+                      : "bg-neutral-900/60 hover:bg-slate-500/80 border-neutral-800 hover:border-neutral-700 text-neutral-300"
                   }`}
                 >
                   <div className="flex justify-between items-start w-full gap-2">
@@ -223,7 +223,7 @@ export const CountrySelectorModal: React.FC<CountrySelectorModalProps> = ({
           </span>
           <button
             onClick={onClose}
-            className="px-4 py-1.5 bg-neutral-800 hover:bg-neutral-750 text-white font-black rounded-xl cursor-pointer transition-colors"
+            className="px-4 py-1.5 bg-neutral-800 hover:bg-slate-800 text-white font-black rounded-xl cursor-pointer transition-colors"
           >
             {currentLang === "ar" ? "إغلاق" : "Close"}
           </button>

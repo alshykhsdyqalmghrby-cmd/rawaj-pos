@@ -139,8 +139,8 @@ export interface TranslationDict {
 
 export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
   ar: {
-    nexusPos: "برق كاشير",
-    smartCashierDesc: "برق كاشير - نظام الكاشير الذكي المتكامل للمبيعات والمخزون والربط الإلكتروني",
+    nexusPos: "رواج",
+    smartCashierDesc: "رواج - نظام الكاشير الذكي المتكامل للمبيعات والمخزون والربط الإلكتروني",
     login: "دخول الحساب",
     newStore: "متجر جديد",
     createStore: "إنشاء متجري وتفعيل الكاشير",
@@ -270,8 +270,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
     priceIncludesTaxSub: "الفاتورة ستحسب الضريبة داخلياً دون زيادتها فوق سعر السلعة المعروض"
   },
   en: {
-    nexusPos: "Barq Cashier",
-    smartCashierDesc: "Barq Cashier - Smart Integrated Cashier, Inventory & Sales POS Platform",
+    nexusPos: "Rawaj",
+    smartCashierDesc: "Rawaj - Smart Integrated Cashier, Inventory & Sales POS Platform",
     login: "Account Login",
     newStore: "Register Store",
     createStore: "Create Store & Activate Cashier",
@@ -401,8 +401,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
     priceIncludesTaxSub: "Tax will be calculated internally without adding layout charges over displayed price"
   },
   fr: {
-    nexusPos: "Barq Cashier",
-    smartCashierDesc: "Barq Cashier - Caisse Enregistreuse Intelligente, Inventaire & Ventes POS",
+    nexusPos: "Rawaj",
+    smartCashierDesc: "Rawaj - Caisse Enregistreuse Intelligente, Inventaire & Ventes POS",
     login: "Connexion Client",
     newStore: "Créer un Magasin",
     createStore: "Activer mon Magasin & Caisse",
@@ -532,8 +532,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
     priceIncludesTaxSub: "La taxe sera calculée en interne sans ajouter de frais supplémentaires au prix affiché"
   },
   de: {
-    nexusPos: "Barq Cashier",
-    smartCashierDesc: "Barq Cashier - Intelligentes Kassensystem mit Lagerverwaltung",
+    nexusPos: "Rawaj",
+    smartCashierDesc: "Rawaj - Intelligentes Kassensystem mit Lagerverwaltung",
     login: "Händler-Anmeldung",
     newStore: "Neue Kasse",
     createStore: "Laden anlegen & Kasse starten",
@@ -663,8 +663,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
     priceIncludesTaxSub: "Die Steuer wird intern berechnet, ohne zusätzliche Gebühren auf den angezeigten Preis aufzuschlagen"
   },
   hi: {
-    nexusPos: "बरक़ कशियर",
-    smartCashierDesc: "बरक़ कशियर - स्मार्ट कैशियर, इन्वेंट्री और बिक्री प्रबंधन टर्मिनल",
+    nexusPos: "रवाज",
+    smartCashierDesc: "रवाज - स्मार्ट कैशियर, इन्वेंट्री और बिक्री प्रबंधन टर्मिनल",
     login: "खाता लॉगिन",
     newStore: "नया स्टोर खोलें",
     createStore: "स्टोर बनाएं और कैशियर शुरू करें",
@@ -794,8 +794,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
     priceIncludesTaxSub: "कर की गणना आंतरिक रूप से की जाएगी, प्रदर्शित मूल्य के ऊपर कोई अतिरिक्त शुल्क जोड़े बिना"
   },
   es: {
-    nexusPos: "Barq Cashier",
-    smartCashierDesc: "Barq Cashier - Caja Registradora Inteligente, Inventario y POS",
+    nexusPos: "Rawaj",
+    smartCashierDesc: "Rawaj - Caja Registradora Inteligente, Inventario y POS",
     login: "Acceso Administrativo",
     newStore: "Nueva Tienda",
     createStore: "Crear mi Tienda y Activar Caja",

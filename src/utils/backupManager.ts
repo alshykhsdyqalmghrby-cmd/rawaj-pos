@@ -17,9 +17,21 @@ import {
   Settings, 
   AppNotification, 
   StoreBackupData, 
-  StoreSnapshot 
+  StoreSnapshot,
+  SpecialOffer,
+  StoreCustomer,
+  SaleReturn,
+  Quote,
+  StockTake,
+  AuditEntry
 } from "../types";
 import { safeStorage } from "./storage";
+
+/** Collections that live outside the original backup call sites; kept current by App so every backup includes them. */
+let backupExtras: { returns: SaleReturn[]; quotes: Quote[]; stockTakes: StockTake[]; auditLog: AuditEntry[] } = { returns: [], quotes: [], stockTakes: [], auditLog: [] };
+export function setBackupExtras(extras: typeof backupExtras): void {
+  backupExtras = extras;
+}
 
 export function createStoreBackupPayload(params: {
   tenantId?: string;
@@ -37,10 +49,12 @@ export function createStoreBackupPayload(params: {
   settings: Settings;
   customNavLabels?: Record<string, { icon: string; name: string }>;
   selectedStickers?: string[];
+  offers?: SpecialOffer[];
+  customers?: StoreCustomer[];
 }): StoreBackupData {
   return {
     version: "2.5.0",
-    app: "BARQ_CASHIER_POS",
+    app: "RAWAJ_POS",
     backupDate: new Date().toISOString(),
     tenantId: params.tenantId,
     storeName: params.settings.storeName || "متجري",
@@ -55,6 +69,12 @@ export function createStoreBackupPayload(params: {
     transactions: params.transactions || [],
     shifts: params.shifts || [],
     customReports: params.customReports || [],
+    offers: params.offers || [],
+    customers: params.customers || [],
+    returns: backupExtras.returns,
+    quotes: backupExtras.quotes,
+    stockTakes: backupExtras.stockTakes,
+    auditLog: backupExtras.auditLog,
     settings: params.settings,
     customNavLabels: params.customNavLabels || {},
     selectedStickers: params.selectedStickers || []
@@ -156,7 +176,7 @@ export function validateAndParseBackup(jsonStringOrObj: string | any): {
 
     const cleanBackup: StoreBackupData = {
       version: parsed.version || "2.5.0",
-      app: "BARQ_CASHIER_POS",
+      app: "RAWAJ_POS",
       backupDate: parsed.backupDate || new Date().toISOString(),
       tenantId: parsed.tenantId,
       storeName: settings.storeName,
@@ -171,6 +191,12 @@ export function validateAndParseBackup(jsonStringOrObj: string | any): {
       transactions,
       shifts,
       customReports,
+      offers: Array.isArray(parsed.offers) ? parsed.offers : [],
+      customers: Array.isArray(parsed.customers) ? parsed.customers : [],
+      returns: Array.isArray(parsed.returns) ? parsed.returns : [],
+      quotes: Array.isArray(parsed.quotes) ? parsed.quotes : [],
+      stockTakes: Array.isArray(parsed.stockTakes) ? parsed.stockTakes : [],
+      auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog : [],
       settings,
       customNavLabels: parsed.customNavLabels || {},
       selectedStickers: parsed.selectedStickers || []

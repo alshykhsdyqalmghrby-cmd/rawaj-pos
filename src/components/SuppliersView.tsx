@@ -556,7 +556,11 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
   const [editingId, setEditingId] = useState<number | null>(null);
 
   // Excel import states
-  const [invoiceMode, setInvoiceMode] = useState<"manual" | "excel">("manual");
+  const [invoiceMode, setInvoiceMode] = useState<"manual" | "excel" | "items">("manual");
+  const [lines, setLines] = useState<{ productId: number; qty: number; cost: number }[]>([]);
+  const [lineProd, setLineProd] = useState("");
+  const [lineQty, setLineQty] = useState("1");
+  const [lineCost, setLineCost] = useState("");
   const [excelText, setExcelText] = useState("");
   const [importedItems, setImportedItems] = useState<Omit<Product, "id">[]>([]);
   const [importError, setImportError] = useState("");
@@ -703,6 +707,22 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
       finalNotes = `${pNotes ? pNotes + " | " : ""}${currentLang === "ar" ? "تم الاستيراد من إكسل: " : "Imported from Excel: "}${importedItems.length} ${currentLang === "ar" ? "أصناف" : "items"} (${itemSummaries.slice(0, 100)}${itemSummaries.length > 100 ? "..." : ""})`;
     }
 
+    if (invoiceMode === "items") {
+      if (lines.length === 0) {
+        alert(currentLang === "ar" ? "⚠️ أضف منتجاً واحداً على الأقل إلى الفاتورة." : "⚠️ Add at least one product to the invoice.");
+        return;
+      }
+      const restock = lines
+        .map((l) => {
+          const prod = products.find((x) => x.id === l.productId);
+          return prod ? ({ ...prod, qty: l.qty, cost: l.cost > 0 ? l.cost : prod.cost } as Omit<Product, "id">) : null;
+        })
+        .filter(Boolean) as Omit<Product, "id">[];
+      if (onBulkImportProducts) onBulkImportProducts(restock);
+      finalTotal = lines.reduce((sum, l) => sum + l.qty * l.cost, 0);
+      finalNotes = `${pNotes ? pNotes + " | " : ""}${lines.map((l) => `${products.find((x) => x.id === l.productId)?.name || ""} (${l.qty}x)`).join(", ").slice(0, 160)}`;
+    }
+
     if (isNaN(finalTotal) || finalTotal <= 0) {
       alert(t.errValidInvoiceAmount);
       return;
@@ -728,11 +748,12 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
     setPNotes("");
     setExcelText("");
     setImportedItems([]);
+    setLines([]);
     setInvoiceMode("manual");
 
     alert(currentLang === "ar" 
-      ? `✅ تم تسجيل فاتورة المشتريات بنجاح وتحديث وتغذية كميات المخزون لـ ${importedItems.length || "0"} صنف.`
-      : `✅ Purchase invoice recorded successfully, and stock quantities for ${importedItems.length || "0"} items have been fully replenished.`
+      ? `✅ تم تسجيل فاتورة المشتريات بنجاح وتحديث وتغذية كميات المخزون لـ ${importedItems.length || lines.length || "0"} صنف.`
+      : `✅ Purchase invoice recorded successfully, and stock quantities for ${importedItems.length || lines.length || "0"} items have been fully replenished.`
     );
   };
 
@@ -745,16 +766,16 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
       {/* Title section */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0">
         <div>
-          <h2 className="text-xl font-black bg-gradient-to-l from-white to-neutral-250 bg-clip-text text-transparent">
+          <h2 className="text-xl font-black bg-gradient-to-l from-white to-slate-500 bg-clip-text text-transparent">
             {t.title}
           </h2>
-          <p className="text-[11px] text-neutral-500 mt-1">{t.subTitle}</p>
+          <p className="text-[11px] text-slate-500 mt-1">{t.subTitle}</p>
         </div>
         <div className="flex gap-2">
           {onNavigate && (
             <button
               onClick={() => onNavigate("pos")}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-neutral-900 hover:bg-neutral-850 border border-neutral-850 rounded-xl text-xs text-neutral-350 cursor-pointer transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-xl text-xs text-slate-600 cursor-pointer transition-all active:scale-95"
             >
               {currentLang === "ar" ? <ArrowRight size={14} /> : <ArrowLeft size={14} />}
               <span>{currentLang === "ar" ? "الرجوع للرئيسية" : "Back to Home"}</span>
@@ -772,7 +793,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
 
           <button
             onClick={() => setIsPurchaseOpen(true)}
-            className="flex items-center gap-2 border border-neutral-800 bg-bg-card text-neutral-300 font-bold px-4 py-2.5 rounded-xl text-xs hover:bg-neutral-800 cursor-pointer"
+            className="flex items-center gap-2 border border-slate-200 bg-bg-card text-slate-600 font-bold px-4 py-2.5 rounded-xl text-xs hover:bg-slate-100 cursor-pointer"
           >
             <span>{t.newPurchaseInvoice}</span>
           </button>
@@ -796,7 +817,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
           return (
             <div 
               key={s.id}
-              className="bg-bg-card border border-neutral-900 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between h-40 transition-all hover:-translate-y-0.5"
+              className="bg-bg-card border border-slate-200 rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between h-40 transition-all hover:-translate-y-0.5"
             >
               <div className={`absolute top-0 ${currentLang === "ar" ? "right-0" : "left-0"} w-1 h-full bg-brand-primary`} />
               
@@ -805,16 +826,16 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   <Factory size={18} />
                 </div>
                 <div className="min-w-0 leading-tight">
-                  <h4 className="font-extrabold text-white text-sm truncate">{s.name}</h4>
-                  {s.company && <p className="text-[10px] text-neutral-500 truncate">{s.company}</p>}
+                  <h4 className="font-extrabold text-slate-800 text-sm truncate">{s.name}</h4>
+                  {s.company && <p className="text-[10px] text-slate-500 truncate">{s.company}</p>}
                 </div>
               </div>
 
               {s.products && (
-                <p className="text-[10px] text-neutral-400 mt-2 truncate">{t.goods}: {s.products}</p>
+                <p className="text-[10px] text-slate-600 mt-2 truncate">{t.goods}: {s.products}</p>
               )}
 
-              <div className="grid grid-cols-2 gap-2 mt-2 border-t border-neutral-900/60 pt-2.5 text-[10px] text-neutral-500">
+              <div className="grid grid-cols-2 gap-2 mt-2 border-t border-slate-200 pt-2.5 text-[10px] text-slate-500">
                 <div>
                   <span className="block font-bold">{t.balanceDue}</span>
                   <span className={`font-black text-xs ${totalDebt > 0 ? "text-brand-coral" : "text-brand-emerald"}`}>{totalDebt.toFixed(0)} {translatedCurrency}</span>
@@ -822,8 +843,8 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                 <div className="text-left">
                   <span className="block font-bold">{t.editDetails}</span>
                   <div className="flex gap-1.5 justify-end mt-0.5">
-                    <button onClick={() => openEdit(s)} className="text-brand-primary hover:text-white cursor-pointer"><Edit2 size={11} /></button>
-                    <button onClick={() => onDeleteSupplier(s.id)} className="text-brand-coral hover:text-white cursor-pointer"><Trash2 size={11} /></button>
+                    <button onClick={() => openEdit(s)} className="text-brand-primary hover:text-slate-800 cursor-pointer"><Edit2 size={11} /></button>
+                    <button onClick={() => onDeleteSupplier(s.id)} className="text-brand-coral hover:text-slate-800 cursor-pointer"><Trash2 size={11} /></button>
                   </div>
                 </div>
               </div>
@@ -832,23 +853,23 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
           );
         })}
         {suppliers.length === 0 && (
-          <div className="col-span-full bg-bg-card/40 border border-neutral-900 p-12 rounded-2xl text-center text-neutral-500 text-xs">
+          <div className="col-span-full bg-bg-card/40 border border-slate-200 p-12 rounded-2xl text-center text-slate-500 text-xs">
             {t.emptySuppliers}
           </div>
         )}
       </div>
 
       {/* Purchases Receipts database list table */}
-      <div className="flex-grow bg-bg-card border border-neutral-900 rounded-2xl overflow-hidden flex flex-col min-h-[220px]">
-        <div className="p-4 border-b border-neutral-900 flex justify-between bg-neutral-950/20 shrink-0">
-          <span className="text-xs font-black text-white">{t.purchaseInvoicesTitle}</span>
-          <span className="text-[10px] text-neutral-500 font-bold">{t.installmentsAndTotals}</span>
+      <div className="flex-grow bg-bg-card border border-slate-200 rounded-2xl overflow-hidden flex flex-col min-h-[220px]">
+        <div className="p-4 border-b border-slate-200 flex justify-between bg-white shrink-0">
+          <span className="text-xs font-black text-slate-800">{t.purchaseInvoicesTitle}</span>
+          <span className="text-[10px] text-slate-500 font-bold">{t.installmentsAndTotals}</span>
         </div>
 
         <div className="flex-grow overflow-auto">
           <table className={`w-full text-xs ${currentLang === "ar" ? "text-right" : "text-left"}`}>
             <thead>
-              <tr className="bg-bg-input text-neutral-500 border-b border-neutral-900 text-[10px] font-bold">
+              <tr className="bg-bg-input text-slate-500 border-b border-slate-200 text-[10px] font-bold">
                 <th className="p-3">{t.supplierName}</th>
                 <th className="p-3">{t.invoiceId}</th>
                 <th className="p-3 text-center">{t.totalAmount}</th>
@@ -862,13 +883,13 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               {purchases.map((p, index) => {
                 const isPaid = p.balance <= 0;
                 return (
-                  <tr key={index} className="hover:bg-bg-card-hover transition-colors text-neutral-300">
-                    <td className="p-3 font-extrabold text-neutral-200">{p.suppName}</td>
-                    <td className="p-3 font-mono font-bold text-neutral-450">{p.num}</td>
+                  <tr key={index} className="hover:bg-bg-card-hover transition-colors text-slate-600">
+                    <td className="p-3 font-extrabold text-slate-700">{p.suppName}</td>
+                    <td className="p-3 font-mono font-bold text-slate-500">{p.num}</td>
                     <td className="p-3 text-center font-black text-brand-primary ltr">{p.total.toFixed(2)}</td>
                     <td className="p-3 text-center text-brand-emerald ltr">{p.paid.toFixed(2)}</td>
                     <td className="p-3 text-center text-brand-coral font-bold ltr">{p.balance.toFixed(2)}</td>
-                    <td className="p-3 text-neutral-500 text-[10px]">{p.date}</td>
+                    <td className="p-3 text-slate-500 text-[10px]">{p.date}</td>
                     <td className="p-3 text-center">
                       <span className={`text-[9px] font-black px-2 py-1 rounded-md ${
                         isPaid ? "bg-emerald-500/10 border border-emerald-500/20 text-brand-emerald" : "bg-brand-coral/10 text-brand-coral"
@@ -881,7 +902,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               })}
               {purchases.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="p-6 text-center text-neutral-500">{t.noPurchases}</td>
+                  <td colSpan={7} className="p-6 text-center text-slate-500">{t.noPurchases}</td>
                 </tr>
               )}
             </tbody>
@@ -894,52 +915,52 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
         <div className="fixed inset-0 z-[9900] bg-black/85 flex items-center justify-center p-3 animate-fade-in">
           <form 
             onSubmit={handleSave} 
-            className={`bg-bg-card border-2 border-neutral-800 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col shadow-2xl shrink-0 ${currentLang === "ar" ? "text-right" : "text-left"}`}
+            className={`bg-bg-card border-2 border-slate-200 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col shadow-2xl shrink-0 ${currentLang === "ar" ? "text-right" : "text-left"}`}
             dir={currentLang === "ar" ? "rtl" : "ltr"}
           >
-            <div className="p-5 border-b border-neutral-900 flex items-center gap-3 bg-neutral-950/20">
+            <div className="p-5 border-b border-slate-200 flex items-center gap-3 bg-white">
               <div className="w-9 h-9 rounded-xl bg-brand-primary/10 text-brand-primary border border-brand-primary/20 flex items-center justify-center shrink-0">
                 <Truck size={18} />
               </div>
               <div className="flex-grow">
-                <h3 className="font-black text-white text-sm">{editingId ? t.editProfile : t.registerNewProfile}</h3>
-                <p className="text-[10px] text-neutral-500">{t.supplierModalSub}</p>
+                <h3 className="font-black text-slate-800 text-sm">{editingId ? t.editProfile : t.registerNewProfile}</h3>
+                <p className="text-[10px] text-slate-500">{t.supplierModalSub}</p>
               </div>
-              <button type="button" onClick={() => setIsModalOpen(false)} className="text-neutral-500 hover:text-white shrink-0"><X size={16} /></button>
+              <button type="button" onClick={() => setIsModalOpen(false)} className="text-slate-500 hover:text-slate-800 shrink-0"><X size={16} /></button>
             </div>
 
             <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto text-xs">
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-450 block">{t.supplierNameLabel}</label>
-                  <input type="text" required placeholder={t.officialSupplier} value={formName} onChange={(e) => setFormName(e.target.value)} className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white ${currentLang === "ar" ? "text-right" : "text-left"}`} />
+                  <label className="text-[11px] font-bold text-slate-500 block">{t.supplierNameLabel}</label>
+                  <input type="text" required placeholder={t.officialSupplier} value={formName} onChange={(e) => setFormName(e.target.value)} className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 ${currentLang === "ar" ? "text-right" : "text-left"}`} />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-450 block">{t.companyNameLabel}</label>
-                  <input type="text" placeholder={t.foodEstablishment} value={formCompany} onChange={(e) => setFormCompany(e.target.value)} className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white ${currentLang === "ar" ? "text-right" : "text-left"}`} />
+                  <label className="text-[11px] font-bold text-slate-500 block">{t.companyNameLabel}</label>
+                  <input type="text" placeholder={t.foodEstablishment} value={formCompany} onChange={(e) => setFormCompany(e.target.value)} className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 ${currentLang === "ar" ? "text-right" : "text-left"}`} />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-450 block">{t.phoneLabel}</label>
-                  <input type="text" placeholder="05xxxxxxxx" value={formPhone} onChange={(e) => setFormPhone(e.target.value)} className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white font-mono ${currentLang === "ar" ? "text-right" : "text-left"}`} />
+                  <label className="text-[11px] font-bold text-slate-500 block">{t.phoneLabel}</label>
+                  <input type="text" placeholder="05xxxxxxxx" value={formPhone} onChange={(e) => setFormPhone(e.target.value)} className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 font-mono ${currentLang === "ar" ? "text-right" : "text-left"}`} />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-450 block">{t.taxIdLabel}</label>
-                  <input type="text" placeholder={t.taxIdPlaceholder} value={formVat} onChange={(e) => setFormVat(e.target.value)} className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white font-mono ${currentLang === "ar" ? "text-right" : "text-left"}`} />
+                  <label className="text-[11px] font-bold text-slate-500 block">{t.taxIdLabel}</label>
+                  <input type="text" placeholder={t.taxIdPlaceholder} value={formVat} onChange={(e) => setFormVat(e.target.value)} className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 font-mono ${currentLang === "ar" ? "text-right" : "text-left"}`} />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-neutral-450 block">{t.suppliedProductsLabel}</label>
-                <input type="text" placeholder={t.suppliedProductsPlaceholder} value={formProducts} onChange={(e) => setFormProducts(e.target.value)} className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white ${currentLang === "ar" ? "text-right" : "text-left"}`} />
+                <label className="text-[11px] font-bold text-slate-500 block">{t.suppliedProductsLabel}</label>
+                <input type="text" placeholder={t.suppliedProductsPlaceholder} value={formProducts} onChange={(e) => setFormProducts(e.target.value)} className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 ${currentLang === "ar" ? "text-right" : "text-left"}`} />
               </div>
             </div>
 
-            <div className="p-4 border-t border-neutral-900 bg-neutral-950/40 flex gap-2">
+            <div className="p-4 border-t border-slate-200 bg-white flex gap-2">
               <button type="submit" className="flex-grow py-3 bg-gradient-to-r from-brand-primary to-brand-secondary text-white font-black text-xs rounded-xl shadow-lg hover:brightness-105 transition-all cursor-pointer">{t.saveSupplierBtn}</button>
-              <button type="button" onClick={() => setIsModalOpen(false)} className="px-5 py-3 bg-neutral-900 border border-neutral-850 text-neutral-450 font-bold rounded-xl text-[11px] cursor-pointer">{t.cancelBtn}</button>
+              <button type="button" onClick={() => setIsModalOpen(false)} className="px-5 py-3 bg-slate-50 border border-slate-300 text-slate-500 font-bold rounded-xl text-[11px] cursor-pointer">{t.cancelBtn}</button>
             </div>
           </form>
         </div>
@@ -950,22 +971,22 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
         <div className="fixed inset-0 z-[9900] bg-black/85 flex items-center justify-center p-3 animate-fade-in">
           <form 
             onSubmit={handlePurchaseSubmit} 
-            className={`bg-bg-card border-2 border-neutral-800 rounded-3xl w-full max-w-sm md:max-w-2xl overflow-hidden flex flex-col shadow-2xl shrink-0 ${currentLang === "ar" ? "text-right" : "text-left"}`}
+            className={`bg-bg-card border-2 border-slate-200 rounded-3xl w-full max-w-sm md:max-w-2xl overflow-hidden flex flex-col shadow-2xl shrink-0 ${currentLang === "ar" ? "text-right" : "text-left"}`}
             dir={currentLang === "ar" ? "rtl" : "ltr"}
           >
-            <div className="p-5 border-b border-neutral-900 flex items-center gap-3 bg-neutral-950/20 shrink-0">
+            <div className="p-5 border-b border-slate-200 flex items-center gap-3 bg-white shrink-0">
               <div className="w-9 h-9 rounded-xl bg-brand-primary/10 text-brand-primary border border-brand-primary/20 flex items-center justify-center shrink-0">
                 <PlusCircle size={18} />
               </div>
               <div className="flex-grow">
-                <h3 className="font-black text-white text-sm">{t.recordInventoryPurchaseTitle}</h3>
-                <p className="text-[10px] text-neutral-500">{t.recordInventoryPurchaseSub}</p>
+                <h3 className="font-black text-slate-800 text-sm">{t.recordInventoryPurchaseTitle}</h3>
+                <p className="text-[10px] text-slate-500">{t.recordInventoryPurchaseSub}</p>
               </div>
-              <button type="button" onClick={() => setIsPurchaseOpen(false)} className="text-neutral-500 hover:text-white shrink-0"><X size={16} /></button>
+              <button type="button" onClick={() => setIsPurchaseOpen(false)} className="text-slate-500 hover:text-slate-800 shrink-0"><X size={16} /></button>
             </div>
 
             {/* TABS SELECTOR */}
-            <div className="flex border-b border-neutral-900 bg-neutral-950/45 text-xs shrink-0 font-black">
+            <div className="flex border-b border-slate-200 bg-white text-xs shrink-0 font-black">
               <button
                 type="button"
                 onClick={() => {
@@ -976,19 +997,30 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                 }}
                 className={`flex-1 py-3 text-center transition-all ${
                   invoiceMode === "manual"
-                    ? "text-brand-primary border-b-2 border-brand-primary bg-neutral-900/50 font-black"
-                    : "text-neutral-500 hover:text-neutral-300 font-bold"
+                    ? "text-brand-primary border-b-2 border-brand-primary bg-slate-50 font-black"
+                    : "text-slate-500 hover:text-slate-600 font-bold"
                 }`}
               >
                 {t.manualEntry}
               </button>
               <button
                 type="button"
+                onClick={() => setInvoiceMode("items")}
+                className={`flex-1 py-3 text-center transition-all ${
+                  invoiceMode === "items"
+                    ? "text-brand-primary border-b-2 border-brand-primary bg-slate-50 font-black"
+                    : "text-slate-500 hover:text-slate-600 font-bold"
+                }`}
+              >
+                {currentLang === "ar" ? "من منتجاتي المسجلة" : "From my products"}
+              </button>
+              <button
+                type="button"
                 onClick={() => setInvoiceMode("excel")}
                 className={`flex-1 py-3 text-center transition-all ${
                   invoiceMode === "excel"
-                    ? "text-brand-primary border-b-2 border-brand-primary bg-neutral-900/50 font-black"
-                    : "text-neutral-500 hover:text-neutral-300 font-bold"
+                    ? "text-brand-primary border-b-2 border-brand-primary bg-slate-50 font-black"
+                    : "text-slate-500 hover:text-slate-600 font-bold"
                 }`}
               >
                 {t.excelImport}
@@ -997,8 +1029,8 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
 
             <div className="p-5 space-y-4 max-h-[65vh] overflow-y-auto text-xs flex-grow">
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-neutral-450 block">{t.selectAssociatedSupplier}</label>
-                <select required value={pSuppId} onChange={(e) => setPSuppId(e.target.value)} className="w-full bg-bg-input border border-neutral-850 px-3 py-2.5 rounded-xl text-xs font-bold text-neutral-300">
+                <label className="text-[11px] font-bold text-slate-500 block">{t.selectAssociatedSupplier}</label>
+                <select required value={pSuppId} onChange={(e) => setPSuppId(e.target.value)} className="w-full bg-bg-input border border-slate-300 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-600">
                   <option value="">{t.chooseFromSuppliers}</option>
                   {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.company || ""})</option>)}
                 </select>
@@ -1006,38 +1038,108 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-450 block">{t.originalInvoiceId}</label>
-                  <input type="text" placeholder={t.invoiceIdPlaceholder} value={pNum} onChange={(e) => setPNum(e.target.value)} className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white font-mono" />
+                  <label className="text-[11px] font-bold text-slate-500 block">{t.originalInvoiceId}</label>
+                  <input type="text" placeholder={t.invoiceIdPlaceholder} value={pNum} onChange={(e) => setPNum(e.target.value)} className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 font-mono" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-450 block">{t.invoiceDate}</label>
-                  <input type="date" required value={pDate} onChange={(e) => setPDate(e.target.value)} className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white" />
+                  <label className="text-[11px] font-bold text-slate-500 block">{t.invoiceDate}</label>
+                  <input type="date" required value={pDate} onChange={(e) => setPDate(e.target.value)} className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800" />
                 </div>
               </div>
 
-              {invoiceMode === "manual" ? (
+              {invoiceMode === "items" && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-12 gap-2 items-end bg-white p-2 rounded-xl border border-slate-200">
+                    <div className="col-span-6 space-y-1">
+                      <label className="text-[11px] font-bold text-slate-500 block">{currentLang === "ar" ? "المنتج" : "Product"}</label>
+                      <select
+                        value={lineProd}
+                        onChange={(e) => {
+                          setLineProd(e.target.value);
+                          const pr = products.find((x) => String(x.id) === e.target.value);
+                          if (pr) setLineCost(String(pr.cost || ""));
+                        }}
+                        className="w-full bg-bg-input border border-slate-300 px-2 py-2 rounded-xl text-xs font-bold text-slate-700"
+                      >
+                        <option value="">{currentLang === "ar" ? "اختر منتجاً مسجلاً" : "Choose a product"}</option>
+                        {products.filter((x) => !x.is_deleted).map((x) => (
+                          <option key={x.id} value={x.id}>{x.name} — {currentLang === "ar" ? "المخزون" : "stock"}: {x.qty}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-span-2 space-y-1">
+                      <label className="text-[11px] font-bold text-slate-500 block">{currentLang === "ar" ? "الكمية" : "Qty"}</label>
+                      <input type="number" min="0" step="any" value={lineQty} onChange={(e) => setLineQty(e.target.value)} className="w-full bg-bg-input border border-slate-300 px-2 py-2 rounded-xl text-xs font-mono text-slate-800" />
+                    </div>
+                    <div className="col-span-2 space-y-1">
+                      <label className="text-[11px] font-bold text-slate-500 block">{currentLang === "ar" ? "التكلفة" : "Cost"}</label>
+                      <input type="number" min="0" step="any" value={lineCost} onChange={(e) => setLineCost(e.target.value)} className="w-full bg-bg-input border border-slate-300 px-2 py-2 rounded-xl text-xs font-mono text-slate-800" />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const id = parseInt(lineProd);
+                        const q = parseFloat(lineQty);
+                        const c = parseFloat(lineCost) || 0;
+                        if (!id || !(q > 0)) return;
+                        setLines((prev) => [...prev.filter((l) => l.productId !== id), { productId: id, qty: q, cost: c }]);
+                        setLineProd(""); setLineQty("1"); setLineCost("");
+                      }}
+                      className="col-span-2 py-2 rounded-xl bg-brand-primary text-white font-black text-xs cursor-pointer"
+                    >
+                      {currentLang === "ar" ? "إضافة" : "Add"}
+                    </button>
+                  </div>
+
+                  {lines.length > 0 && (
+                    <div className="border border-slate-200 rounded-xl divide-y divide-slate-200 bg-white">
+                      {lines.map((l) => {
+                        const pr = products.find((x) => x.id === l.productId);
+                        return (
+                          <div key={l.productId} className="flex items-center justify-between px-3 py-2 text-xs">
+                            <span className="font-bold text-slate-700">{pr?.name}</span>
+                            <span className="font-mono text-slate-600">{l.qty} × {l.cost.toFixed(2)} = {(l.qty * l.cost).toFixed(2)}</span>
+                            <button type="button" onClick={() => setLines((prev) => prev.filter((x) => x.productId !== l.productId))} className="text-red-600 font-black cursor-pointer">✕</button>
+                          </div>
+                        );
+                      })}
+                      <div className="px-3 py-2 text-xs font-black text-slate-800 flex justify-between">
+                        <span>{currentLang === "ar" ? "إجمالي الفاتورة" : "Invoice total"}</span>
+                        <span className="font-mono">{lines.reduce((a, l) => a + l.qty * l.cost, 0).toFixed(2)} {translatedCurrency}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-slate-500 block">{t.amountPaidNow} ({translatedCurrency})</label>
+                    <input type="number" placeholder="0.00" value={pPaid} onChange={(e) => setPPaid(e.target.value)} className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 font-mono" />
+                  </div>
+                </div>
+              )}
+
+              {invoiceMode === "items" ? null : invoiceMode === "manual" ? (
                 <>
-                  <div className="grid grid-cols-2 gap-2 bg-neutral-950/15 p-2 rounded-xl border border-neutral-900">
+                  <div className="grid grid-cols-2 gap-2 bg-white p-2 rounded-xl border border-slate-200">
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-neutral-450 block">{t.totalInvoiceValue} ({translatedCurrency}) *</label>
-                      <input type="number" required placeholder="0.00" value={pTotal} onChange={(e) => setPTotal(e.target.value)} className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white font-mono" />
+                      <label className="text-[11px] font-bold text-slate-500 block">{t.totalInvoiceValue} ({translatedCurrency}) *</label>
+                      <input type="number" required placeholder="0.00" value={pTotal} onChange={(e) => setPTotal(e.target.value)} className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 font-mono" />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-neutral-450 block">{t.amountPaidNow} ({translatedCurrency})</label>
-                      <input type="number" placeholder="0.00" value={pPaid} onChange={(e) => setPPaid(e.target.value)} className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white font-mono" />
+                      <label className="text-[11px] font-bold text-slate-500 block">{t.amountPaidNow} ({translatedCurrency})</label>
+                      <input type="number" placeholder="0.00" value={pPaid} onChange={(e) => setPPaid(e.target.value)} className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 font-mono" />
                     </div>
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-neutral-450 block">{t.purchaseDetailsLabel}</label>
-                    <input type="text" placeholder={t.purchaseDetailsPlaceholder} value={pNotes} onChange={(e) => setPNotes(e.target.value)} className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white ${currentLang === "ar" ? "text-right" : "text-left"}`} />
+                    <label className="text-[11px] font-bold text-slate-500 block">{t.purchaseDetailsLabel}</label>
+                    <input type="text" placeholder={t.purchaseDetailsPlaceholder} value={pNotes} onChange={(e) => setPNotes(e.target.value)} className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 ${currentLang === "ar" ? "text-right" : "text-left"}`} />
                   </div>
                 </>
               ) : (
                 <div className="space-y-4">
                   {/* Instructions banner with Download Template button */}
-                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-neutral-950/40 p-3 rounded-2xl border border-neutral-900/80">
-                    <div className="text-[10px] text-neutral-400 leading-relaxed max-w-md">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white p-3 rounded-2xl border border-slate-200">
+                    <div className="text-[10px] text-slate-600 leading-relaxed max-w-md">
                       {t.importExcelSub}
                     </div>
                     <button
@@ -1053,10 +1155,10 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   {/* Drag-drop + paste block */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-bold text-neutral-450 block">{t.orUploadCsv}</label>
-                      <div className="relative border-2 border-dashed border-neutral-800 rounded-xl bg-bg-input p-4 text-center flex flex-col items-center justify-center group hover:border-brand-primary/40 hover:bg-neutral-950/20 transition-all h-[95px]">
-                        <Upload size={22} className="text-neutral-500 group-hover:text-brand-primary mb-1 transition-colors" />
-                        <span className="text-[10px] text-neutral-400 font-black block">{currentLang === "ar" ? "اضغط لرفع ملف أو اسحبه هنا" : "Click or drag CSV here"}</span>
+                      <label className="text-[11px] font-bold text-slate-500 block">{t.orUploadCsv}</label>
+                      <div className="relative border-2 border-dashed border-slate-200 rounded-xl bg-bg-input p-4 text-center flex flex-col items-center justify-center group hover:border-brand-primary/40 hover:bg-white transition-all h-[95px]">
+                        <Upload size={22} className="text-slate-500 group-hover:text-brand-primary mb-1 transition-colors" />
+                        <span className="text-[10px] text-slate-600 font-black block">{currentLang === "ar" ? "اضغط لرفع ملف أو اسحبه هنا" : "Click or drag CSV here"}</span>
                         <input
                           type="file"
                           accept=".csv,.txt"
@@ -1067,20 +1169,20 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-bold text-neutral-450 block">
+                      <label className="text-[11px] font-bold text-slate-500 block">
                         {currentLang === "ar" ? "أو الصق البيانات مباشرة من إكسل:" : "Or paste cells directly from Excel:"}
                       </label>
                       <textarea
                         placeholder={currentLang === "ar" ? "انسخ الأعمدة من إكسل (الاسم، الباركود، سعر الشراء، سعر البيع، الكمية، الصلاحية) ثم الصقها هنا مباشرة..." : "Copy columns from Excel (Name, Barcode, Purchase cost, Price, Qty, Expiry) and paste them directly here..."}
                         value={excelText}
                         onChange={(e) => handleExcelTextChange(e.target.value)}
-                        className="w-full bg-bg-input border border-neutral-850 p-2.5 rounded-xl text-[10px] font-mono text-white h-[95px] resize-none focus:outline-none focus:border-brand-primary/40"
+                        className="w-full bg-bg-input border border-slate-300 p-2.5 rounded-xl text-[10px] font-mono text-slate-800 h-[95px] resize-none focus:outline-none focus:border-brand-primary/40"
                       />
                     </div>
                   </div>
 
                   {importError && (
-                    <div className="p-3 text-[10px] bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl font-bold">
+                    <div className="p-3 text-[10px] bg-red-500/10 border border-red-500/20 text-red-600 rounded-xl font-bold">
                       {importError}
                     </div>
                   )}
@@ -1088,8 +1190,8 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   {/* Items Preview Table */}
                   {importedItems.length > 0 && (
                     <div className="space-y-2">
-                      <div className="flex justify-between items-center text-[10px] font-bold bg-neutral-950/30 px-3 py-2 rounded-xl border border-neutral-900">
-                        <span className="text-neutral-450">
+                      <div className="flex justify-between items-center text-[10px] font-bold bg-white px-3 py-2 rounded-xl border border-slate-200">
+                        <span className="text-slate-500">
                           {t.previewImportedItems.replace("{count}", importedItems.length.toString())}
                         </span>
                         <span className="text-brand-primary">
@@ -1097,9 +1199,9 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                         </span>
                       </div>
 
-                      <div className="border border-neutral-900 rounded-xl overflow-hidden max-h-[160px] overflow-y-auto">
+                      <div className="border border-slate-200 rounded-xl overflow-hidden max-h-[160px] overflow-y-auto">
                         <table className="w-full text-left text-[10px]" dir={currentLang === "ar" ? "rtl" : "ltr"}>
-                          <thead className="bg-neutral-950/80 text-neutral-400 font-bold sticky top-0 border-b border-neutral-900 z-10">
+                          <thead className="bg-white text-slate-600 font-bold sticky top-0 border-b border-slate-200 z-10">
                             <tr>
                               <th className="p-2.5">{currentLang === "ar" ? "الصنف" : "Item"}</th>
                               <th className="p-2.5 text-center">{currentLang === "ar" ? "الباركود" : "Barcode"}</th>
@@ -1109,15 +1211,15 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                               <th className="p-2.5 text-center">{currentLang === "ar" ? "تاريخ الصلاحية" : "Expiry"}</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-neutral-900 text-white font-medium bg-neutral-950/10">
+                          <tbody className="divide-y divide-neutral-900 text-slate-800 font-medium bg-white">
                             {importedItems.map((item, idx) => (
-                              <tr key={idx} className="hover:bg-neutral-900/20 transition-colors">
+                              <tr key={idx} className="hover:bg-slate-50 transition-colors">
                                 <td className="p-2.5 font-bold truncate max-w-[140px]" title={item.name}>{item.name}</td>
-                                <td className="p-2.5 text-center font-mono text-neutral-400 truncate max-w-[90px]">{item.barcode || "-"}</td>
-                                <td className="p-2.5 text-center font-mono text-emerald-400 font-black">{item.cost.toFixed(2)}</td>
-                                <td className="p-2.5 text-center font-mono text-blue-400 font-black">{item.price.toFixed(2)}</td>
+                                <td className="p-2.5 text-center font-mono text-slate-600 truncate max-w-[90px]">{item.barcode || "-"}</td>
+                                <td className="p-2.5 text-center font-mono text-emerald-600 font-black">{item.cost.toFixed(2)}</td>
+                                <td className="p-2.5 text-center font-mono text-blue-600 font-black">{item.price.toFixed(2)}</td>
                                 <td className="p-2.5 text-center font-mono text-yellow-500 font-black">{item.qty}</td>
-                                <td className="p-2.5 text-center font-mono text-neutral-450">{item.expiryDate || "-"}</td>
+                                <td className="p-2.5 text-center font-mono text-slate-500">{item.expiryDate || "-"}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -1127,28 +1229,28 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   )}
 
                   {/* Amount Paid Now */}
-                  <div className="grid grid-cols-2 gap-2 bg-neutral-950/15 p-2 rounded-xl border border-neutral-900">
+                  <div className="grid grid-cols-2 gap-2 bg-white p-2 rounded-xl border border-slate-200">
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-neutral-450 block">{t.totalInvoiceValue} ({translatedCurrency})</label>
-                      <input type="number" required placeholder="0.00" value={pTotal} readOnly className="w-full bg-bg-input/50 border border-neutral-850 px-3 py-2 rounded-xl text-xs text-neutral-450 font-mono cursor-not-allowed font-black" />
+                      <label className="text-[11px] font-bold text-slate-500 block">{t.totalInvoiceValue} ({translatedCurrency})</label>
+                      <input type="number" required placeholder="0.00" value={pTotal} readOnly className="w-full bg-bg-input/50 border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-500 font-mono cursor-not-allowed font-black" />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-neutral-450 block">{t.amountPaidNow} ({translatedCurrency})</label>
-                      <input type="number" placeholder="0.00" value={pPaid} onChange={(e) => setPPaid(e.target.value)} className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white font-mono" />
+                      <label className="text-[11px] font-bold text-slate-500 block">{t.amountPaidNow} ({translatedCurrency})</label>
+                      <input type="number" placeholder="0.00" value={pPaid} onChange={(e) => setPPaid(e.target.value)} className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 font-mono" />
                     </div>
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-neutral-450 block">{t.purchaseDetailsLabel}</label>
-                    <input type="text" placeholder={t.purchaseDetailsPlaceholder} value={pNotes} onChange={(e) => setPNotes(e.target.value)} className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white ${currentLang === "ar" ? "text-right" : "text-left"}`} />
+                    <label className="text-[11px] font-bold text-slate-500 block">{t.purchaseDetailsLabel}</label>
+                    <input type="text" placeholder={t.purchaseDetailsPlaceholder} value={pNotes} onChange={(e) => setPNotes(e.target.value)} className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 ${currentLang === "ar" ? "text-right" : "text-left"}`} />
                   </div>
                 </div>
               )}
             </div>
 
-            <div className="p-4 border-t border-neutral-900 bg-neutral-950/40 flex gap-2 shrink-0">
+            <div className="p-4 border-t border-slate-200 bg-white flex gap-2 shrink-0">
               <button type="submit" className="flex-grow py-3 bg-gradient-to-r from-brand-primary to-brand-secondary text-white font-black text-xs rounded-xl shadow-lg hover:brightness-105 active:scale-97 transition-all cursor-pointer">{t.saveAndRestockBtn}</button>
-              <button type="button" onClick={() => setIsPurchaseOpen(false)} className="px-5 py-3 bg-neutral-900 border border-neutral-850 text-neutral-450 font-bold rounded-xl text-[11px] cursor-pointer">{t.cancelBtn}</button>
+              <button type="button" onClick={() => setIsPurchaseOpen(false)} className="px-5 py-3 bg-slate-50 border border-slate-300 text-slate-500 font-bold rounded-xl text-[11px] cursor-pointer">{t.cancelBtn}</button>
             </div>
           </form>
         </div>

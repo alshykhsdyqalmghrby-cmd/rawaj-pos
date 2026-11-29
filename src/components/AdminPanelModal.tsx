@@ -36,6 +36,7 @@ import {
 import { Account, MarketerPromoCode } from "../types";
 import { LanguageCode, getTranslatedCurrency } from "../translations";
 import { safeStorage } from "../utils/storage";
+import { getAuthToken } from "../utils/api";
 import { licenseManager, BarqLicense, LicenseDuration } from "../utils/licenseManager";
 import { robustFetch } from "../utils/api";
 
@@ -48,6 +49,11 @@ interface AdminPanelModalProps {
   onUpdateAccounts: (updated: Record<string, Account>) => void;
   currentLang?: LanguageCode;
   currency?: string;
+  // Robust (digit-normalized) check computed in App.tsx, instead of a raw string
+  // compare against "01003444138" here - avoids this modal disagreeing with the
+  // buttons that open it over minor phone-format differences (country code,
+  // leading zeros, etc).
+  isSuperAdmin?: boolean;
 }
 
 const DEFAULT_STARTER_CODES: MarketerPromoCode[] = [
@@ -87,10 +93,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onUnlockAttempts,
   onUpdateAccounts,
   currentLang = "ar",
-  currency = "ر.س"
+  currency = "ر.س",
+  isSuperAdmin = false
 }) => {
   const translatedCurrency = getTranslatedCurrency(currency, currentLang);
-  const [verified, setVerified] = useState(false);
+  const [verified, setVerified] = useState<boolean>(() => !!getAuthToken());
   const [adminPin, setAdminPin] = useState("");
   const [newPin, setNewPin] = useState("");
 
@@ -106,7 +113,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   };
 
   // Master Store Official License Generator State
-  const [licensesList, setLicensesList] = useState<BarqLicense[]>(() => licenseManager.getAllLicenses());
+  const [licensesList, setLicensesList] = useState<BarqLicense[]>([]);
+  const [licError, setLicError] = useState("");
+  useEffect(() => {
+    licenseManager.refresh().then(setLicensesList).catch((e) => setLicError(e?.message || "تعذر تحميل الأكواد"));
+  }, []);
   const [licDuration, setLicDuration] = useState<LicenseDuration>("lifetime");
   const [licAssignedPhone, setLicAssignedPhone] = useState("");
   const [licNote, setLicNote] = useState("");
@@ -144,17 +155,17 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     return safeStorage.getItem("nx_g_google_play_key") || "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA26010mQ2TmxIh+MKaiqwKe8iOXaGwNeg+iwVNtgL45RGN/li60kkyDjedKv0E2wzRnzp7f4O8nw0zz24kViL1DvIDCcaCXSto/K9BppxLbuQ0LCtZoXu8DLghMxsd8d9BPP3slVZI7ckXao8WFpkcdWZKmJSLNEaITN71eIQJfkp8JhxJFSm2BofSV+v0deNZTwyvUgBZ7Q6LqEC6iWVH5ZEjDIPhVcVq9cHgz+ajtFE6JseSPOwowRyJZ/BM8UDpVjeg7I4cfmHw9cjiFzVknhf/G/AoOWgWBVWutcGHVsWI5mZzh842kaJ03LBzwWEurKqqUEQB5EMOdHJHnunQK/JcLnXYooz+nzIUkaj7mnc3IAl7tW6PNbIdu5/PaZGpoGkKbfkCScEjQzrvg8YBr1nUg4H6TP/WXEpBBhJy/TWO0CCJ3M6p5N3/v3/On4kEaq7GIcYltGXod8TZ7CCsB0H3g9CQg1lWkAmovLAN5rW4VvhjBpWDuN+yr2uVNDdAgMBAAE=";
   });
   const [gplayPackageName, setGplayPackageName] = useState<string>(() => {
-    return safeStorage.getItem("nx_g_google_play_pkg") || "com.barqpos.cashier";
+    return safeStorage.getItem("nx_g_google_play_pkg") || "com.rawajpos.app.v2";
   });
   const [savedGPlayStatus, setSavedGPlayStatus] = useState(false);
 
   // Auto-verify if the logged-in user is the super-manager
   useEffect(() => {
     const activeTenant = safeStorage.getItem("nx_active_tenant");
-    if (activeTenant === "01003444138") {
+    if (isSuperAdmin || activeTenant === "01003444138") {
       setVerified(true);
     }
-  }, [isOpen]);
+  }, [isOpen, isSuperAdmin]);
 
   // Persist promo codes whenever changed
   useEffect(() => {
@@ -167,7 +178,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   // Random promo code generator button helper
   const handleGenerateRandomCode = () => {
-    const prefixes = ["BARQ", "MKT", "VIP", "POS", "SALE"];
+    const prefixes = ["RAWAJ", "MKT", "VIP", "POS", "SALE"];
     const randPrefix = prefixes[Math.floor(Math.random() * prefixes.length)];
     const randNum = Math.floor(1000 + Math.random() * 9000);
     setNewCodeName(`${randPrefix}-${randNum}`);
@@ -399,10 +410,17 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   };
 
   // Master Store Generate Activation License
-  const handleGenerateLicense = (e: React.FormEvent) => {
+  const handleGenerateLicense = async (e: React.FormEvent) => {
     e.preventDefault();
-    const newLic = licenseManager.generateLicense(licDuration, licAssignedPhone, licNote);
-    setLicensesList(licenseManager.getAllLicenses());
+    let newLic: BarqLicense;
+    try {
+      [newLic] = await licenseManager.generate(licDuration, licAssignedPhone, licNote, 1);
+      setLicError("");
+    } catch (err: any) {
+      setLicError(err?.message || "تعذر توليد الكود");
+      return;
+    }
+    setLicensesList([...licenseManager.getAllLicenses()]);
     setRecentlyGeneratedLic(newLic);
     setLicNote("");
     setLicAssignedPhone("");
@@ -414,17 +432,17 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     setTimeout(() => setCopiedLicCode(null), 2500);
   };
 
-  const handleDeleteLicense = (code: string) => {
+  const handleDeleteLicense = async (code: string) => {
     if (confirm(`هل أنت متأكد من حذف كود التفعيل (${code})؟`)) {
-      licenseManager.deleteLicense(code);
-      setLicensesList(licenseManager.getAllLicenses());
+      await licenseManager.remove(code).catch((e) => setLicError(e.message));
+      setLicensesList([...licenseManager.getAllLicenses()]);
     }
   };
 
-  const handleRevokeLicense = (code: string) => {
+  const handleRevokeLicense = async (code: string) => {
     if (confirm(`هل تريد بالتأكيد إلغاء وتعطيل ترخيص (${code}) فوراً؟`)) {
-      licenseManager.revokeLicense(code);
-      setLicensesList(licenseManager.getAllLicenses());
+      await licenseManager.revoke(code).catch((e) => setLicError(e.message));
+      setLicensesList([...licenseManager.getAllLicenses()]);
     }
   };
 
@@ -446,13 +464,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   // Retrieve master PIN from global config
   const getStoredMasterPin = () => {
-    return localStorage.getItem("nx_g_admin_pin") || "3979";
+    return localStorage.getItem("nx_g_admin_pin") || "";
   };
 
   const handleVerify = (e: React.FormEvent) => {
     e.preventDefault();
     const currentMaster = getStoredMasterPin();
-    if (adminPin === currentMaster || adminPin === "3979" || adminPin === "1234" || adminPin === "394979" || adminPin === ".Ss394979.") {
+    if (!!currentMaster && adminPin === currentMaster) {
       setVerified(true);
       setAdminPin("");
     } else {
@@ -475,7 +493,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   // Safe checks to derive counts from generic key searches
   const getTenantProductCount = (tenantId: string) => {
     try {
-      const prods = localStorage.getItem(`nx_t${tenantId}_products`);
+      const prods = safeStorage.getItem(`nx_t${tenantId}_products`);
       if (prods) {
         return JSON.parse(prods).length;
       }
@@ -485,7 +503,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   const getTenantRevenue = (tenantId: string) => {
     try {
-      const sales = localStorage.getItem(`nx_t${tenantId}_sales`);
+      const sales = safeStorage.getItem(`nx_t${tenantId}_sales`);
       if (sales) {
         const parsed = JSON.parse(sales);
         return parsed.reduce((sum: number, s: any) => sum + (s.total || 0), 0);
@@ -496,7 +514,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   const getTenantSalesCount = (tenantId: string) => {
     try {
-      const sales = localStorage.getItem(`nx_t${tenantId}_sales`);
+      const sales = safeStorage.getItem(`nx_t${tenantId}_sales`);
       if (sales) {
         return JSON.parse(sales).length;
       }
@@ -1069,9 +1087,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </div>
               )}
 
-              {/* ---------------- TAB 2: MASTER LICENSES GENERATOR & MANAGER (متجر برق الرئيسي) ---------------- */}
+              {/* ---------------- TAB 2: MASTER LICENSES GENERATOR & MANAGER (متجر رواج الرئيسي) ---------------- */}
               {activeTab === "licenses" && (
                 <div className="space-y-6 animate-fade-in">
+                  {licError && (
+                    <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs font-bold">⚠️ {licError}</div>
+                  )}
                   
                   {/* Master Banner */}
                   <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-yellow-500/10 to-amber-600/15 border border-amber-500/30 flex items-center justify-between flex-wrap gap-3">
@@ -1081,14 +1102,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                           <Key size={18} />
                         </span>
                         <h4 className="font-black text-sm text-white flex items-center gap-2">
-                          <span>منظومة تراخيص وأكواد تفعيل متجر برق الرئيسي</span>
+                          <span>منظومة تراخيص وأكواد تفعيل متجر رواج الرئيسي</span>
                           <span className="bg-amber-500 text-black text-[10px] font-black px-2 py-0.5 rounded-full">
                             Master Admin 🔑
                           </span>
                         </h4>
                       </div>
                       <p className="text-[11px] text-neutral-300 leading-relaxed max-w-2xl">
-                        من خلال هذه اللوحة، يمكنك توليد أكواد تفعيل وتراخيص رسمية (مدى الحياة ♾️، سنة، سنتين، 3 سنوات). يتعرف أي متجر من متاجر برق على هذا الكود تلقائياً في صفحة "باقة الاشتراكات" ويتم فتح وترخيص المتجر فوراً بدون دفع.
+                        من خلال هذه اللوحة، يمكنك توليد أكواد تفعيل وتراخيص رسمية (مدى الحياة ♾️، سنة، سنتين، 3 سنوات). يتعرف أي متجر من متاجر رواج على هذا الكود تلقائياً في صفحة "باقة الاشتراكات" ويتم فتح وترخيص المتجر فوراً بدون دفع.
                       </p>
                     </div>
 
@@ -1113,7 +1134,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                           {recentlyGeneratedLic.code}
                         </div>
                         <p className="text-[10px] text-neutral-400">
-                          {recentlyGeneratedLic.assignedPhone ? `مخصص للمتجر: ${recentlyGeneratedLic.assignedPhone}` : "متاح للاستخدام في أي متجر من متاجر برق عبر شاشة باقة الاشتراكات."}
+                          {recentlyGeneratedLic.assignedPhone ? `مخصص للمتجر: ${recentlyGeneratedLic.assignedPhone}` : "متاح للاستخدام في أي متجر من متاجر رواج عبر شاشة باقة الاشتراكات."}
                         </p>
                       </div>
 
@@ -1137,7 +1158,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         </button>
 
                         <a
-                          href={`https://wa.me/${recentlyGeneratedLic.assignedPhone ? recentlyGeneratedLic.assignedPhone.replace(/[^0-9]/g, "") : ""}?text=${encodeURIComponent(`مرحباً، إليك كود تفعيل متجرك في منظومة برق كاشير (${recentlyGeneratedLic.durationLabelAr}):\n${recentlyGeneratedLic.code}\n\nيرجى الدخول على شاشة "باقة الاشتراكات" في برنامج برق وإدخال الكود في خانة تفعيل الترخيص ليتم فتح متجرك فوراً!`)}`}
+                          href={`https://wa.me/${recentlyGeneratedLic.assignedPhone ? recentlyGeneratedLic.assignedPhone.replace(/[^0-9]/g, "") : ""}?text=${encodeURIComponent(`مرحباً، إليك كود تفعيل متجرك في منظومة رواج (${recentlyGeneratedLic.durationLabelAr}):\n${recentlyGeneratedLic.code}\n\nيرجى الدخول على شاشة "باقة الاشتراكات" في برنامج رواج وإدخال الكود في خانة تفعيل الترخيص ليتم فتح متجرك فوراً!`)}`}
                           target="_blank"
                           rel="noreferrer"
                           className="px-3.5 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs rounded-xl border border-neutral-700 transition-all flex items-center gap-1"
@@ -1159,7 +1180,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   )}
 
                   {/* Generator Form */}
-                  <form onSubmit={handleGenerateLicense} className="bg-bg-input border border-neutral-850 p-5 rounded-3xl space-y-4">
+                  <form onSubmit={handleGenerateLicense} className="bg-bg-input border border-slate-500 p-5 rounded-3xl space-y-4">
                     <div className="flex items-center justify-between border-b border-neutral-800/80 pb-3">
                       <div className="flex items-center gap-2">
                         <Sparkles size={16} className="text-amber-400" />
@@ -1171,19 +1192,47 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     {/* Duration Selection Radios */}
                     <div className="space-y-2">
                       <label className="text-[11px] font-bold text-neutral-300 block">اختر نوع وباقة الترخيص المطلوب توليدها:</label>
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
                         <button
                           type="button"
-                          onClick={() => setLicDuration("lifetime")}
+                          onClick={() => setLicDuration("1month")}
                           className={`p-3 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1 ${
-                            licDuration === "lifetime"
-                              ? "bg-gradient-to-br from-amber-500/20 to-yellow-500/20 border-amber-500 text-white shadow-md shadow-amber-500/10"
+                            licDuration === "1month"
+                              ? "bg-gradient-to-br from-teal-500/20 to-cyan-500/20 border-teal-500 text-white shadow-md shadow-teal-500/10"
                               : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white hover:border-neutral-700"
                           }`}
                         >
-                          <InfinityIcon size={20} className={licDuration === "lifetime" ? "text-amber-400" : "text-neutral-500"} />
-                          <span className="font-black text-xs">مدى الحياة ♾️</span>
-                          <span className="text-[9px] text-neutral-400">مفتوح للأبد</span>
+                          <Tag size={18} className={licDuration === "1month" ? "text-teal-400" : "text-neutral-500"} />
+                          <span className="font-black text-xs">شهر واحد 🌙</span>
+                          <span className="text-[9px] text-neutral-400">30 يوماً</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setLicDuration("3months")}
+                          className={`p-3 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1 ${
+                            licDuration === "3months"
+                              ? "bg-gradient-to-br from-indigo-500/20 to-blue-500/20 border-indigo-500 text-white shadow-md shadow-indigo-500/10"
+                              : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white hover:border-neutral-700"
+                          }`}
+                        >
+                          <Calendar size={18} className={licDuration === "3months" ? "text-indigo-400" : "text-neutral-500"} />
+                          <span className="font-black text-xs">3 أشهر 🥉</span>
+                          <span className="text-[9px] text-neutral-400">90 يوماً</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setLicDuration("6months")}
+                          className={`p-3 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1 ${
+                            licDuration === "6months"
+                              ? "bg-gradient-to-br from-rose-500/20 to-pink-500/20 border-rose-500 text-white shadow-md shadow-rose-500/10"
+                              : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white hover:border-neutral-700"
+                          }`}
+                        >
+                          <Tag size={18} className={licDuration === "6months" ? "text-rose-400" : "text-neutral-500"} />
+                          <span className="font-black text-xs">6 أشهر ⏳</span>
+                          <span className="text-[9px] text-neutral-400">180 يوماً</span>
                         </button>
 
                         <button
@@ -1195,7 +1244,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                               : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white hover:border-neutral-700"
                           }`}
                         >
-                          <Calendar size={20} className={licDuration === "1year" ? "text-blue-400" : "text-neutral-500"} />
+                          <Calendar size={18} className={licDuration === "1year" ? "text-blue-400" : "text-neutral-500"} />
                           <span className="font-black text-xs">سنة كاملة 📅</span>
                           <span className="text-[9px] text-neutral-400">365 يوماً</span>
                         </button>
@@ -1209,7 +1258,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                               : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white hover:border-neutral-700"
                           }`}
                         >
-                          <Award size={20} className={licDuration === "2years" ? "text-purple-400" : "text-neutral-500"} />
+                          <Award size={18} className={licDuration === "2years" ? "text-purple-400" : "text-neutral-500"} />
                           <span className="font-black text-xs">سنتين 🚀</span>
                           <span className="text-[9px] text-neutral-400">730 يوماً</span>
                         </button>
@@ -1223,23 +1272,23 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                               : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white hover:border-neutral-700"
                           }`}
                         >
-                          <ShieldCheck size={20} className={licDuration === "3years" ? "text-emerald-400" : "text-neutral-500"} />
+                          <ShieldCheck size={18} className={licDuration === "3years" ? "text-emerald-400" : "text-neutral-500"} />
                           <span className="font-black text-xs">3 سنوات 🌟</span>
                           <span className="text-[9px] text-neutral-400">1095 يوماً</span>
                         </button>
 
                         <button
                           type="button"
-                          onClick={() => setLicDuration("6months")}
+                          onClick={() => setLicDuration("lifetime")}
                           className={`p-3 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1 ${
-                            licDuration === "6months"
-                              ? "bg-gradient-to-br from-rose-500/20 to-pink-500/20 border-rose-500 text-white shadow-md"
+                            licDuration === "lifetime"
+                              ? "bg-gradient-to-br from-amber-500/20 to-yellow-500/20 border-amber-500 text-white shadow-md shadow-amber-500/10"
                               : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white hover:border-neutral-700"
                           }`}
                         >
-                          <Tag size={20} className={licDuration === "6months" ? "text-rose-400" : "text-neutral-500"} />
-                          <span className="font-black text-xs">6 أشهر ⏳</span>
-                          <span className="text-[9px] text-neutral-400">نصف سنوي</span>
+                          <InfinityIcon size={18} className={licDuration === "lifetime" ? "text-amber-400" : "text-neutral-500"} />
+                          <span className="font-black text-xs">مدى الحياة ♾️</span>
+                          <span className="text-[9px] text-neutral-400">مفتوح للأبد</span>
                         </button>
                       </div>
                     </div>
@@ -1284,7 +1333,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   </form>
 
                   {/* Registered Master Licenses Table */}
-                  <div className="bg-bg-input border border-neutral-850 rounded-3xl overflow-hidden flex flex-col">
+                  <div className="bg-bg-input border border-slate-500 rounded-3xl overflow-hidden flex flex-col">
                     <div className="p-4 border-b border-neutral-800/80 flex items-center justify-between bg-neutral-950/20">
                       <div className="flex items-center gap-2">
                         <Key size={15} className="text-amber-400" />
@@ -1306,7 +1355,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                             <th className="p-3 text-center">إجراءات</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-neutral-850/60">
+                        <tbody className="divide-y divide-slate-700/60">
                           {licensesList.map((lic, index) => {
                             const isLifetime = lic.duration === "lifetime" || lic.durationDays === 0;
                             const isRedeemed = lic.status === "redeemed";
@@ -1394,7 +1443,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => handleCopyLicense(lic.code)}
-                                      className="p-1.5 rounded-lg bg-neutral-850 hover:bg-neutral-800 text-neutral-300 hover:text-white transition-all cursor-pointer"
+                                      className="p-1.5 rounded-lg bg-slate-500 hover:bg-neutral-800 text-neutral-300 hover:text-white transition-all cursor-pointer"
                                       title="نسخ الكود"
                                     >
                                       <Copy size={12} />
@@ -1486,7 +1535,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         <input
                           type="text"
                           required
-                          placeholder="مثلاً: AHMED50 أو BARQ-MKT"
+                          placeholder="مثلاً: AHMED50 أو RAWAJ-MKT"
                           value={newCodeName}
                           onChange={(e) => setNewCodeName(e.target.value.toUpperCase())}
                           className="w-full bg-neutral-950 border border-neutral-800 focus:border-amber-500 focus:outline-none rounded-xl px-3 py-2 text-xs font-mono font-black text-white uppercase"
@@ -1716,7 +1765,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                           ربط مفتاح Google Play In-App Billing
                         </h4>
                         <p className="text-[10px] text-purple-200">
-                          ربط تطبيق برق كاشير بـ Google Play Console للتحقق المباشر من الاشتراكات والفوترة.
+                          ربط تطبيق رواج بـ Google Play Console للتحقق المباشر من الاشتراكات والفوترة.
                         </p>
                       </div>
                     </div>
@@ -1797,7 +1846,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               setVerified(false);
               onClose();
             }}
-            className="px-5 py-2 hover:bg-neutral-850 border border-neutral-850 rounded-xl text-neutral-300 text-xs font-bold transition-all cursor-pointer"
+            className="px-5 py-2 hover:bg-slate-500 border border-slate-500 rounded-xl text-neutral-300 text-xs font-bold transition-all cursor-pointer"
           >
             إغلاق ولوج المدير
           </button>
@@ -1808,7 +1857,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       {editingStorePhone && (
         <div className="fixed inset-0 z-[9999] bg-black/85 flex items-center justify-center p-3 animate-fade-in no-print">
           <div className="bg-bg-card border-2 border-neutral-800 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col shadow-2xl p-5 space-y-4 text-right">
-            <div className="flex items-center justify-between border-b border-neutral-850 pb-3">
+            <div className="flex items-center justify-between border-b border-slate-500 pb-3">
               <div className="flex items-center gap-2">
                 <Edit size={16} className="text-blue-400" />
                 <h4 className="font-black text-sm text-white">تعديل بيانات ورقم سري المتجر</h4>
@@ -1859,7 +1908,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               <button
                 type="button"
                 onClick={() => setEditingStorePhone(null)}
-                className="px-4 py-2.5 bg-neutral-850 hover:bg-neutral-800 text-neutral-400 font-bold text-xs rounded-xl cursor-pointer"
+                className="px-4 py-2.5 bg-slate-500 hover:bg-neutral-800 text-neutral-400 font-bold text-xs rounded-xl cursor-pointer"
               >
                 إلغاء
               </button>

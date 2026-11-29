@@ -541,17 +541,17 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
       {/* Title */}
       <div className={`flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shrink-0 ${activeLang === "ar" ? "text-right" : "text-left"}`}>
         <div>
-          <h2 className="text-xl font-black bg-gradient-to-l from-white to-neutral-250 bg-clip-text text-transparent">
+          <h2 className="text-xl font-black bg-gradient-to-l from-white to-slate-500 bg-clip-text text-transparent">
             {currentT.title}
           </h2>
-          <p className="text-[11px] text-neutral-500 mt-1">{currentT.subtitle}</p>
+          <p className="text-[11px] text-slate-500 mt-1">{currentT.subtitle}</p>
         </div>
         
         <div className="flex gap-2 shrink-0">
           {onNavigate && (
             <button
               onClick={() => onNavigate("pos")}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-neutral-900 hover:bg-neutral-850 border border-neutral-850 rounded-xl text-xs text-neutral-350 cursor-pointer transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-xl text-xs text-slate-600 cursor-pointer transition-all active:scale-95"
             >
               {currentLang === "ar" ? <ArrowRight size={14} /> : <ArrowLeft size={14} />}
               <span>{currentLang === "ar" ? "الرجوع للرئيسية" : "Back to Home"}</span>
@@ -570,40 +570,40 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
 
       {/* Stats metrics */}
       <div className={`grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0 ${activeLang === "ar" ? "text-right" : "text-left"}`}>
-        <div className="bg-bg-card border border-neutral-900 p-4 rounded-2xl">
-          <span className="text-[10px] text-neutral-500 block mb-0.5 font-bold">{currentT.totalOutstanding}</span>
+        <div className="bg-bg-card border border-slate-200 p-4 rounded-2xl">
+          <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">{currentT.totalOutstanding}</span>
           <span className="text-2xl font-black text-brand-primary">{stats.totalOutstanding.toFixed(0)} <span className="text-xs">{translatedCurrency}</span></span>
         </div>
         
-        <div className="bg-bg-card border border-neutral-900 p-4 rounded-2xl">
-          <span className="text-[10px] text-neutral-500 block mb-0.5 font-bold">👤 {currentT.customerDues}</span>
+        <div className="bg-bg-card border border-slate-200 p-4 rounded-2xl">
+          <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">👤 {currentT.customerDues}</span>
           <span className="text-2xl font-black text-brand-gold">{stats.customerSum.toFixed(0)} <span className="text-xs">{translatedCurrency}</span></span>
         </div>
 
-        <div className="bg-bg-card border border-neutral-900 p-4 rounded-2xl">
-          <span className="text-[10px] text-neutral-500 block mb-0.5 font-bold">👷 {currentT.staffAdvances}</span>
+        <div className="bg-bg-card border border-slate-200 p-4 rounded-2xl">
+          <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">👷 {currentT.staffAdvances}</span>
           <span className="text-2xl font-black text-brand-secondary">{stats.employeeSum.toFixed(0)} <span className="text-xs">{translatedCurrency}</span></span>
         </div>
 
-        <div className="bg-bg-card border border-neutral-900 p-4 rounded-2xl">
-          <span className="text-[10px] text-neutral-500 block mb-0.5 font-bold">🏭 {currentT.supplierDues}</span>
+        <div className="bg-bg-card border border-slate-200 p-4 rounded-2xl">
+          <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">🏭 {currentT.supplierDues}</span>
           <span className="text-2xl font-black text-brand-coral">{stats.supplierSum.toFixed(0)} <span className="text-xs">{translatedCurrency}</span></span>
         </div>
       </div>
 
       {/* Filters Area */}
-      <div className="bg-bg-card/40 border border-neutral-900/60 p-4 rounded-2xl flex flex-wrap gap-3 items-center shrink-0">
+      <div className="bg-bg-card/40 border border-slate-200 p-4 rounded-2xl flex flex-wrap gap-3 items-center shrink-0">
         <div className="relative flex-grow max-w-xs">
           <input
             type="text"
             placeholder={currentT.searchDebtor}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            className={`w-full bg-bg-input border border-neutral-850 py-2 rounded-xl text-xs text-neutral-250 outline-none ${
+            className={`w-full bg-bg-input border border-slate-300 py-2 rounded-xl text-xs text-slate-200 outline-none ${
               activeLang === "ar" ? "pr-8 pl-3 text-right" : "pl-8 pr-3 text-left"
             }`}
           />
-          <Search size={13} className={`absolute top-1/2 -translate-y-1/2 text-neutral-550 ${
+          <Search size={13} className={`absolute top-1/2 -translate-y-1/2 text-slate-600 ${
             activeLang === "ar" ? "right-2.5" : "left-2.5"
           }`} />
         </div>
@@ -611,7 +611,7 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
         <select
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value)}
-          className={`bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs font-bold text-neutral-300 pointer-events-auto cursor-pointer ${
+          className={`bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 pointer-events-auto cursor-pointer ${
             activeLang === "ar" ? "text-right" : "text-left"
           }`}
         >
@@ -624,7 +624,7 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className={`bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs font-bold text-neutral-300 pointer-events-auto cursor-pointer ${
+          className={`bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 pointer-events-auto cursor-pointer ${
             activeLang === "ar" ? "text-right" : "text-left"
           }`}
         >
@@ -647,7 +647,7 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
             return (
               <div 
                 key={d.id}
-                className="bg-bg-card border border-neutral-900 rounded-2xl p-4 flex flex-col justify-between space-y-3 relative overflow-hidden transition-all hover:border-neutral-800"
+                className="bg-bg-card border border-slate-200 rounded-2xl p-4 flex flex-col justify-between space-y-3 relative overflow-hidden transition-all hover:border-slate-200"
               >
                 <div className="absolute top-0 right-0 w-1 h-full" style={{ backgroundColor: isPaid ? "#00e676" : tc }} />
 
@@ -657,8 +657,8 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
                       {d.type === "customer" ? "👤" : d.type === "employee" ? "👷" : "🏭"}
                     </span>
                     <div className="min-w-0">
-                      <h4 className="font-extrabold text-white text-xs truncate">{d.debtorName}</h4>
-                      {d.desc && <p className="text-[10px] text-neutral-450 truncate">{d.desc}</p>}
+                      <h4 className="font-extrabold text-slate-800 text-xs truncate">{d.debtorName}</h4>
+                      {d.desc && <p className="text-[10px] text-slate-500 truncate">{d.desc}</p>}
                     </div>
                   </div>
 
@@ -671,11 +671,11 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
 
                 {/* Progress bar */}
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[9px] text-neutral-400 font-bold">
+                  <div className="flex justify-between text-[9px] text-slate-600 font-bold">
                     <span>{currentT.repaymentProgress}</span>
                     <span className={pct >= 100 ? "text-brand-emerald" : "text-neutral-300"}>{pct}%</span>
                   </div>
-                  <div className="h-2 bg-neutral-950 rounded-full overflow-hidden border border-neutral-900/40">
+                  <div className="h-2 bg-white rounded-full overflow-hidden border border-slate-200">
                     <div 
                       className={`h-full transition-all duration-500 ease-in-out ${
                         pct >= 100 
@@ -690,10 +690,10 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
                 </div>
 
                 {/* Small stats summary */}
-                <div className="grid grid-cols-3 gap-2 bg-neutral-950/20 p-2 rounded-xl text-center text-[10px] font-bold text-neutral-450">
+                <div className="grid grid-cols-3 gap-2 bg-white p-2 rounded-xl text-center text-[10px] font-bold text-slate-500">
                   <div>
                     <span>{currentT.principal}</span>
-                    <span className="block text-xs font-black text-white font-mono">{d.amount.toFixed(0)}</span>
+                    <span className="block text-xs font-black text-slate-800 font-mono">{d.amount.toFixed(0)}</span>
                   </div>
                   <div>
                     <span>{currentT.paid}</span>
@@ -706,7 +706,7 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
                 </div>
 
                 {/* Repayment buttons */}
-                <div className="flex justify-between items-center pt-2 border-t border-neutral-900/60 text-[10px] text-neutral-500">
+                <div className="flex justify-between items-center pt-2 border-t border-slate-200 text-[10px] text-slate-500">
                   <span>⏰ {currentT.dueLabel}: {d.dueDate || currentT.openTerm}</span>
                   <div className="flex gap-2">
                     {!isPaid && (
@@ -728,7 +728,7 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
             );
           })}
           {filteredDebts.length === 0 && (
-            <div className="col-span-full py-16 bg-bg-card/40 border border-neutral-900 rounded-2xl text-center text-xs text-neutral-500">
+            <div className="col-span-full py-16 bg-bg-card/40 border border-slate-200 rounded-2xl text-center text-xs text-slate-500">
               {currentT.noDebtsFound}
             </div>
           )}
@@ -738,30 +738,30 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
       {/* QUICK INSTALLEMENT PAYMENT MODAL */}
       {focusedDebt && (
         <div className="fixed inset-0 z-[9900] bg-black/85 flex items-center justify-center p-3 animate-fade-in no-print" dir={activeLang === "ar" ? "rtl" : "ltr"}>
-          <form onSubmit={handleRepayInstallmentSubmit} className={`bg-bg-card border-2 border-neutral-800 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col shadow-2xl shrink-0 ${activeLang === "ar" ? "text-right" : "text-left"}`}>
-            <div className="p-5 border-b border-neutral-900 flex items-center gap-3 bg-neutral-950/20">
+          <form onSubmit={handleRepayInstallmentSubmit} className={`bg-bg-card border-2 border-slate-200 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col shadow-2xl shrink-0 ${activeLang === "ar" ? "text-right" : "text-left"}`}>
+            <div className="p-5 border-b border-slate-200 flex items-center gap-3 bg-white">
               <div className="w-9 h-9 rounded-xl bg-brand-primary/10 text-brand-primary border border-brand-primary/20 flex items-center justify-center">
                 <HandCoins size={18} />
               </div>
               <div className="flex-grow">
-                <h3 className="font-black text-white text-sm">{currentT.registerInstallmentTitle}</h3>
-                <p className="text-[10px] text-neutral-500">{currentT.registerInstallmentSub}</p>
+                <h3 className="font-black text-slate-800 text-sm">{currentT.registerInstallmentTitle}</h3>
+                <p className="text-[10px] text-slate-500">{currentT.registerInstallmentSub}</p>
               </div>
-              <button type="button" onClick={() => setFocusedDebt(null)} className="text-neutral-500 hover:text-white"><X size={16} /></button>
+              <button type="button" onClick={() => setFocusedDebt(null)} className="text-slate-500 hover:text-slate-800"><X size={16} /></button>
             </div>
 
             <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto text-xs">
-              <div className="bg-bg-float/40 border border-neutral-850 p-3 rounded-xl leading-relaxed">
-                <span className="text-[10px] text-neutral-500 block mb-0.5">{currentT.debtorNameLabel}</span>
-                <span className="font-extrabold text-white text-xs block mb-2">{focusedDebt.debtorName}</span>
+              <div className="bg-bg-float/40 border border-slate-300 p-3 rounded-xl leading-relaxed">
+                <span className="text-[10px] text-slate-500 block mb-0.5">{currentT.debtorNameLabel}</span>
+                <span className="font-extrabold text-slate-800 text-xs block mb-2">{focusedDebt.debtorName}</span>
                 <div className="flex justify-between text-[11px] font-bold">
-                  <span className="text-neutral-450">{currentT.totalRemainingLabel}</span>
+                  <span className="text-slate-500">{currentT.totalRemainingLabel}</span>
                   <span className="text-brand-coral">{(focusedDebt.amount - focusedDebt.paid).toFixed(2)} {translatedCurrency}</span>
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-neutral-450 block">{currentT.receivedAmountLabel} ({translatedCurrency}) *</label>
+                <label className="text-[11px] font-bold text-slate-500 block">{currentT.receivedAmountLabel} ({translatedCurrency}) *</label>
                 <input
                   type="number"
                   step="0.01"
@@ -769,25 +769,25 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
                   placeholder="0.00"
                   value={payAmount}
                   onChange={(e) => setPayAmount(e.target.value)}
-                  className="w-full bg-bg-input border border-neutral-850 px-3 py-2.5 rounded-xl text-center text-sm font-black tracking-wider text-brand-emerald focus:outline-none"
+                  className="w-full bg-bg-input border border-slate-300 px-3 py-2.5 rounded-xl text-center text-sm font-black tracking-wider text-brand-emerald focus:outline-none"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-neutral-450 block">{currentT.installmentNoteLabel}</label>
+                <label className="text-[11px] font-bold text-slate-500 block">{currentT.installmentNoteLabel}</label>
                 <input
                   type="text"
                   placeholder={currentT.installmentNotePlaceholder}
                   value={payNote}
                   onChange={(e) => setPayNote(e.target.value)}
-                  className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white"
+                  className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800"
                 />
               </div>
             </div>
 
-            <div className="p-4 border-t border-neutral-900 bg-neutral-950/40 flex gap-2">
+            <div className="p-4 border-t border-slate-200 bg-white flex gap-2">
               <button type="submit" className="flex-grow py-3 bg-gradient-to-r from-brand-primary to-brand-secondary text-white font-black text-xs rounded-xl shadow-lg hover:brightness-105 active:scale-97 transition-all cursor-pointer">{currentT.saveReceiptBtn}</button>
-              <button type="button" onClick={() => setFocusedDebt(null)} className="px-5 py-3 bg-neutral-900 border border-neutral-850 text-neutral-450 font-bold rounded-xl text-[11px] cursor-pointer">{currentT.cancelBtn}</button>
+              <button type="button" onClick={() => setFocusedDebt(null)} className="px-5 py-3 bg-slate-50 border border-slate-300 text-slate-500 font-bold rounded-xl text-[11px] cursor-pointer">{currentT.cancelBtn}</button>
             </div>
           </form>
         </div>
@@ -796,59 +796,59 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
       {/* NEW DEBT REGISTRATION MODAL */}
       {isModalOpen && (
         <div className="fixed inset-0 z-[9900] bg-black/85 flex items-center justify-center p-3 animate-fade-in no-print" dir={activeLang === "ar" ? "rtl" : "ltr"}>
-          <form onSubmit={handleRegisterDebt} className={`bg-bg-card border-2 border-neutral-800 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col shadow-2xl shrink-0 ${activeLang === "ar" ? "text-right" : "text-left"}`}>
-            <div className="p-5 border-b border-neutral-900 flex items-center gap-3 bg-neutral-950/20">
+          <form onSubmit={handleRegisterDebt} className={`bg-bg-card border-2 border-slate-200 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col shadow-2xl shrink-0 ${activeLang === "ar" ? "text-right" : "text-left"}`}>
+            <div className="p-5 border-b border-slate-200 flex items-center gap-3 bg-white">
               <div className="w-9 h-9 rounded-xl bg-brand-primary/10 text-brand-primary border border-brand-primary/20 flex items-center justify-center">
                 <PlusCircle size={18} />
               </div>
               <div className="flex-grow">
-                <h3 className="font-black text-white text-sm">{currentT.registerDebtTitle}</h3>
-                <p className="text-[10px] text-neutral-500">{currentT.registerDebtSub}</p>
+                <h3 className="font-black text-slate-800 text-sm">{currentT.registerDebtTitle}</h3>
+                <p className="text-[10px] text-slate-500">{currentT.registerDebtSub}</p>
               </div>
-              <button type="button" onClick={() => setIsModalOpen(false)} className="text-neutral-500 hover:text-white"><X size={16} /></button>
+              <button type="button" onClick={() => setIsModalOpen(false)} className="text-slate-500 hover:text-slate-800"><X size={16} /></button>
             </div>
 
             <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto text-xs">
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-450 block">{currentT.debtorTypeLabel}</label>
-                  <select value={formType} onChange={(e) => setFormType(e.target.value as any)} className="w-full bg-bg-input border border-neutral-850 px-2 py-2 rounded-xl text-xs font-bold text-neutral-100">
+                  <label className="text-[11px] font-bold text-slate-500 block">{currentT.debtorTypeLabel}</label>
+                  <select value={formType} onChange={(e) => setFormType(e.target.value as any)} className="w-full bg-bg-input border border-slate-300 px-2 py-2 rounded-xl text-xs font-bold text-slate-700">
                     <option value="customer">👤 {currentT.localCustomer}</option>
                     <option value="employee">👷 {currentT.shopEmployeeAdvance}</option>
                     <option value="supplier">🏭 {currentT.supplierDebt}</option>
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-450 block">{currentT.fullNameLabel}</label>
-                  <input type="text" required placeholder={currentT.debtorNamePlaceholder} value={formName} onChange={(e) => setFormName(e.target.value)} className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white ${activeLang === "ar" ? "text-right" : "text-left"}`} />
+                  <label className="text-[11px] font-bold text-slate-500 block">{currentT.fullNameLabel}</label>
+                  <input type="text" required placeholder={currentT.debtorNamePlaceholder} value={formName} onChange={(e) => setFormName(e.target.value)} className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 ${activeLang === "ar" ? "text-right" : "text-left"}`} />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-450 block">{currentT.claimAmountLabel} ({translatedCurrency}) *</label>
-                  <input type="number" step="0.01" required placeholder="0.00" value={formAmount} onChange={(e) => setFormAmount(e.target.value)} className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white font-mono ${activeLang === "ar" ? "text-right" : "text-left"}`} />
+                  <label className="text-[11px] font-bold text-slate-500 block">{currentT.claimAmountLabel} ({translatedCurrency}) *</label>
+                  <input type="number" step="0.01" required placeholder="0.00" value={formAmount} onChange={(e) => setFormAmount(e.target.value)} className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 font-mono ${activeLang === "ar" ? "text-right" : "text-left"}`} />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-450 block">{currentT.dueDateLabel}</label>
-                  <input type="date" value={formDue} onChange={(e) => setFormDue(e.target.value)} className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white ${activeLang === "ar" ? "text-right" : "text-left"}`} />
+                  <label className="text-[11px] font-bold text-slate-500 block">{currentT.dueDateLabel}</label>
+                  <input type="date" value={formDue} onChange={(e) => setFormDue(e.target.value)} className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 ${activeLang === "ar" ? "text-right" : "text-left"}`} />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-neutral-450 block">{currentT.contactPhoneLabel}</label>
-                <input type="text" placeholder="05xxxxxxxx" value={formPhone} onChange={(e) => setFormPhone(e.target.value)} className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white ${activeLang === "ar" ? "text-right" : "text-left"}`} />
+                <label className="text-[11px] font-bold text-slate-500 block">{currentT.contactPhoneLabel}</label>
+                <input type="text" placeholder="05xxxxxxxx" value={formPhone} onChange={(e) => setFormPhone(e.target.value)} className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 ${activeLang === "ar" ? "text-right" : "text-left"}`} />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-neutral-450 block">{currentT.purposeLabel}</label>
-                <input type="text" required placeholder={currentT.purposePlaceholder} value={formDesc} onChange={(e) => setFormDesc(e.target.value)} className={`w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white ${activeLang === "ar" ? "text-right" : "text-left"}`} />
+                <label className="text-[11px] font-bold text-slate-500 block">{currentT.purposeLabel}</label>
+                <input type="text" required placeholder={currentT.purposePlaceholder} value={formDesc} onChange={(e) => setFormDesc(e.target.value)} className={`w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 ${activeLang === "ar" ? "text-right" : "text-left"}`} />
               </div>
             </div>
 
-            <div className="p-4 border-t border-neutral-900 bg-neutral-950/40 flex gap-2">
+            <div className="p-4 border-t border-slate-200 bg-white flex gap-2">
               <button type="submit" className="flex-grow py-3 bg-gradient-to-r from-brand-primary to-brand-secondary text-white font-black text-xs rounded-xl shadow-lg hover:brightness-105 transition-all cursor-pointer">{currentT.saveDebtBtn}</button>
-              <button type="button" onClick={() => setIsModalOpen(false)} className={`px-5 py-3 bg-neutral-900 border border-neutral-850 text-neutral-450 font-bold rounded-xl text-[11px] cursor-pointer`}>{currentT.cancelBtn}</button>
+              <button type="button" onClick={() => setIsModalOpen(false)} className={`px-5 py-3 bg-slate-50 border border-slate-300 text-slate-500 font-bold rounded-xl text-[11px] cursor-pointer`}>{currentT.cancelBtn}</button>
             </div>
           </form>
         </div>

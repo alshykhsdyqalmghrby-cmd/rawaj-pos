@@ -56,7 +56,15 @@ export const getBaseApiUrl = (): string => {
  * A robust fetch wrapper that handles fallback between multiple backend servers
  * (dev server vs. preview/shared server) if one of them is offline or unreachable.
  */
-export const robustFetch = async (path: string, options: RequestInit = {}): Promise<Response> => {
+export const getAuthToken = (): string => {
+  try { return localStorage.getItem("nx_auth_token") || ""; } catch { return ""; }
+};
+
+export const robustFetch = async (path: string, rawOptions: RequestInit = {}): Promise<Response> => {
+  const token = getAuthToken();
+  const headers = new Headers(rawOptions.headers || {});
+  if (token && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${token}`);
+  const options: RequestInit = { ...rawOptions, headers };
   // If not hybrid, try standard relative fetch first
   if (!isHybridApp()) {
     try {
@@ -114,3 +122,15 @@ export const robustFetch = async (path: string, options: RequestInit = {}): Prom
 
   throw new Error(customErrorMsg);
 };
+
+/** Stable random id for this browser/device (used for new-device email verification). */
+export function getDeviceId(): string {
+  try {
+    let id = localStorage.getItem("nx_device_id");
+    if (!id) {
+      id = (crypto.randomUUID ? crypto.randomUUID() : `d${Date.now()}${Math.random().toString(36).slice(2)}`);
+      localStorage.setItem("nx_device_id", id);
+    }
+    return id;
+  } catch (_) { return ""; }
+}

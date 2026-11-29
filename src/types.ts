@@ -33,6 +33,7 @@ export interface Product {
   unit?: "piece" | "kg" | "g" | string; // e.g. "kg" (كجم) / "piece" (حبة)
   tareWeight?: number; // Tare weight of container
   scalePlu?: string; // Scale PLU number
+  branchQty?: Record<string, number>; // stock held in non-main branches; main = qty - sum(others)
 }
 
 export interface TaxClass {
@@ -43,11 +44,47 @@ export interface TaxClass {
   color: string;
 }
 
+export interface SpecialOffer {
+  id: string;
+  title: string;
+  type: "percentage" | "fixed_price" | "discount_amount";
+  discountValue: number; // e.g. 20 (percent) or 15 (fixed price) or 5 (deducted amount)
+  appliesTo: "all" | "category" | "specific_products";
+  productIds?: number[];
+  category?: string;
+  startDate?: string;
+  endDate?: string;
+  active: boolean;
+  badgeText?: string;
+  createdAt: string;
+  notes?: string;
+}
+
+export interface StoreCustomer {
+  id: string;
+  name: string;
+  phone: string;
+  email?: string;
+  vatNumber?: string;
+  orgName?: string;
+  totalOrders: number;
+  totalSpent: number;
+  lastPurchaseDate: string;
+  firstVisitDate: string;
+  targetForOffers: boolean;
+  notes?: string;
+  tags?: string[];
+}
+
 export interface InvoiceItem {
   id: number;
   name: string;
   emoji: string;
   price: number;
+  originalPrice?: number;
+  offerDiscount?: number;
+  offerId?: string;
+  offerTitle?: string;
   qty: number;
   maxQty: number;
   taxRate?: number;
@@ -124,6 +161,8 @@ export interface Employee {
   notes?: string;
   joinDate?: string;
   active?: boolean;
+  accessRole?: "owner" | "manager" | "cashier" | "accountant" | "stock" | "lawyer" | "secretary" | "engineer" | "siteSupervisor" | "doctor" | "clinicReception" | "custom";
+  perms?: string[]; // page keys when accessRole === "custom"
 }
 
 export interface AttendanceLog {
@@ -202,14 +241,20 @@ export interface Shift {
   status: "open" | "closed";
 }
 
+export interface Branch { id: string; name: string; }
+
 export interface Settings {
+  branches?: Branch[];
+  ownerPinHash?: string; // lock used to return to owner access after switching to an employee
   taxRate: number;
   storeName: string;
   vatNum: string;
+  crNumber?: string; // Commercial registration number (س.ت) shown on detailed/factory invoices
   cashierName: string;
   address: string;
   lowStockAlert: number;
   storeType: string;
+  activityLocked?: boolean;
   allowNegStock: boolean;
   currency: string;
   priceIncludesTax: boolean;
@@ -243,6 +288,8 @@ export interface Settings {
   customQrImage?: string; // base64 DataURL or image URL
   customQrUrl?: string; // Custom website, payment link, or data
   customQrTitle?: string; // Custom label under the QR code
+  quoteColumns?: string[]; // custom BOQ-style columns for construction/engineering price quotes
+  invoiceTermsAr?: string[]; // numbered return/terms lines printed on the detailed A4 invoice
 }
 
 export interface Account {
@@ -251,6 +298,7 @@ export interface Account {
   tenantId: string;
   storeName: string;
   storeType: string;
+  activityLocked?: boolean;
   createdAt: string;
   email: string;
   trialStartDate: string;
@@ -306,7 +354,13 @@ export interface StoreBackupData {
   purchases: PurchaseOrder[];
   transactions: CashTransaction[];
   shifts: Shift[];
+  offers?: SpecialOffer[];
+  customers?: StoreCustomer[];
   customReports?: AppNotification[];
+  returns?: SaleReturn[];
+  quotes?: Quote[];
+  stockTakes?: StockTake[];
+  auditLog?: AuditEntry[];
   settings: Settings;
   customNavLabels?: Record<string, { icon: string; name: string }>;
   selectedStickers?: string[];
@@ -321,3 +375,35 @@ export interface StoreSnapshot {
   debtsCount: number;
   data: StoreBackupData;
 }
+
+
+/* ---------- Documents, returns, stocktake & audit ---------- */
+export interface SaleReturnItem { id: number; name: string; qty: number; price: number; }
+export interface SaleReturn {
+  id: number;
+  saleNum: string;
+  date: string; // ISO
+  items: SaleReturnItem[];
+  refund: number;
+  method: string;
+  reason?: string;
+  cashier?: string;
+}
+
+export interface QuoteItem { id: number; name: string; emoji: string; price: number; qty: number; }
+export interface Quote {
+  id: number;
+  num: string;
+  customer: string;
+  phone?: string;
+  date: string; // ISO
+  validUntil: string; // YYYY-MM-DD
+  items: QuoteItem[];
+  notes?: string;
+  status: "open" | "accepted" | "converted";
+}
+
+export interface StockTakeRow { id: number; name: string; system: number; counted: number; diff: number; costValue: number; }
+export interface StockTake { id: number; date: string; by?: string; note?: string; rows: StockTakeRow[]; }
+
+export interface AuditEntry { id: number; at: string; user: string; action: string; detail: string; }

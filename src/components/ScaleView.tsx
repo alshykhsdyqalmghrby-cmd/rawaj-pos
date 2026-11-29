@@ -40,7 +40,7 @@ import {
 } from "lucide-react";
 import { Product, Sale, InvoiceItem } from "../types";
 import { LanguageCode, getTranslatedCurrency } from "../translations";
-import { scaleManager, ScaleReading } from "../utils/scaleManager";
+import { scaleManager, ScaleReading, SCALE_PROFILES, SerialProfile } from "../utils/scaleManager";
 import { ScaleTroubleshootModal } from "./ScaleTroubleshootModal";
 
 interface ScaleViewProps {
@@ -87,7 +87,7 @@ export const ScaleView: React.FC<ScaleViewProps> = ({
   const [unitPrice, setUnitPrice] = useState<number>(
     weightedProducts.length > 0 ? weightedProducts[0].price : 100
   );
-  const [weightKg, setWeightKg] = useState<number>(0.250);
+  const [weightKg, setWeightKg] = useState<number>(0.000);
   const [tareGrams, setTareGrams] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
@@ -100,10 +100,14 @@ export const ScaleView: React.FC<ScaleViewProps> = ({
   const [scaleDeviceName, setScaleDeviceName] = useState<string>(scaleManager.getActiveDeviceName());
   const [isWeightStable, setIsWeightStable] = useState<boolean>(true);
   const [isConnectingScale, setIsConnectingScale] = useState<boolean>(false);
+  const [isRequestingWeight, setIsRequestingWeight] = useState<boolean>(false);
   const [scaleError, setScaleError] = useState<string | null>(null);
   const [showHardwareSettings, setShowHardwareSettings] = useState<boolean>(false);
   const [showTroubleshootModal, setShowTroubleshootModal] = useState<boolean>(false);
-  const [baudRate, setBaudRate] = useState<number>(scaleManager.getConfig().baudRate || 9600);
+  const [selectedProfileId, setSelectedProfileId] = useState<string>(
+    scaleManager.getConfig().profileId || "avery_9600_7e1"
+  );
+  const [rawLogs, setRawLogs] = useState<string[]>(scaleManager.getRawLogs());
 
   // Subscribe to hardware scale
   useEffect(() => {
@@ -122,11 +126,16 @@ export const ScaleView: React.FC<ScaleViewProps> = ({
       setScaleError(err || null);
     });
 
+    const unsubLogs = scaleManager.subscribeRawLogs((logs) => {
+      setRawLogs(logs);
+    });
+
     scaleManager.tryAutoReconnectSerial();
 
     return () => {
       unsubWeight();
       unsubStatus();
+      unsubLogs();
     };
   }, []);
   const [activeBarcodeSticker, setActiveBarcodeSticker] = useState<{
@@ -140,8 +149,8 @@ export const ScaleView: React.FC<ScaleViewProps> = ({
   } | null>(null);
 
   // Manual Input Modes
-  const [gramsInput, setGramsInput] = useState<string>("250");
-  const [kgInput, setKgInput] = useState<string>("0.250");
+  const [gramsInput, setGramsInput] = useState<string>("0");
+  const [kgInput, setKgInput] = useState<string>("0.000");
 
   // Modal Form State
   const [formName, setFormName] = useState("");
@@ -155,12 +164,12 @@ export const ScaleView: React.FC<ScaleViewProps> = ({
   const [formEmoji, setFormEmoji] = useState("⚖️");
 
   // Effective net weight (minus tare)
-  const netWeight = Math.max(0.001, Number((weightKg - tareGrams / 1000).toFixed(3)));
+  const netWeight = Math.max(0, Number((weightKg - tareGrams / 1000).toFixed(3)));
   const finalPrice = Math.round(netWeight * unitPrice * 100) / 100;
 
   // Sync inputs with weightKg state
   const handleSetWeight = (newWeightKg: number) => {
-    const clamped = Math.max(0.001, Number(newWeightKg.toFixed(3)));
+    const clamped = Math.max(0, Number(newWeightKg.toFixed(3)));
     setWeightKg(clamped);
     setKgInput(clamped.toFixed(3));
     setGramsInput(String(Math.round(clamped * 1000)));
@@ -169,7 +178,7 @@ export const ScaleView: React.FC<ScaleViewProps> = ({
   const handleGramsChange = (valStr: string) => {
     setGramsInput(valStr);
     const g = parseFloat(valStr);
-    if (!isNaN(g) && g > 0) {
+    if (!isNaN(g) && g >= 0) {
       const kg = g / 1000;
       setWeightKg(kg);
       setKgInput(kg.toFixed(3));
@@ -179,14 +188,14 @@ export const ScaleView: React.FC<ScaleViewProps> = ({
   const handleKgChange = (valStr: string) => {
     setKgInput(valStr);
     const kg = parseFloat(valStr);
-    if (!isNaN(kg) && kg > 0) {
+    if (!isNaN(kg) && kg >= 0) {
       setWeightKg(kg);
       setGramsInput(String(Math.round(kg * 1000)));
     }
   };
 
   const handleAdjustWeight = (deltaKg: number) => {
-    const nextVal = Math.max(0.001, Number((weightKg + deltaKg).toFixed(3)));
+    const nextVal = Math.max(0, Number((weightKg + deltaKg).toFixed(3)));
     handleSetWeight(nextVal);
   };
 
@@ -396,8 +405,9 @@ export const ScaleView: React.FC<ScaleViewProps> = ({
 
   return (
     <div 
-      className={`min-h-full bg-slate-50 text-slate-800 p-4 sm:p-6 flex flex-col space-y-5 select-none pb-28 ${isRtl ? "text-right" : "text-left"}`} 
+      className={`min-h-full bg-slate-50 text-slate-800 p-4 sm:p-6 flex flex-col space-y-5 select-none pb-28 notranslate ${isRtl ? "text-right" : "text-left"}`} 
       dir={isRtl ? "rtl" : "ltr"}
+      translate="no"
     >
       {/* Toast Alert for Cart Addition */}
       {addedToast && (
@@ -431,7 +441,7 @@ export const ScaleView: React.FC<ScaleViewProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl sm:text-2xl font-black text-slate-900">
-                {isRtl ? "نظام الميزان الإلكتروني الذكي" : "Smart Digital Scale Station"}
+                {isRtl ? "الميزان" : "Scale"}
               </h1>
               <span className="bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-black px-2.5 py-0.5 rounded-full flex items-center gap-1">
                 <Sparkles className="w-3 h-3 text-amber-600" />
@@ -440,8 +450,8 @@ export const ScaleView: React.FC<ScaleViewProps> = ({
             </div>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
               {isRtl 
-                ? "حساب دقيق لأسعار الكيلو والجرامات، طباعة باركود الموازين، وإضافة مباشرة لسلة المبيعات" 
-                : "Live weight calculation, gram precision, barcode scale printing & instant POS checkout"}
+                ? "اربط الميزان، اختر الصنف، وأضف الوزن للفاتورة مباشرة" 
+                : "Connect the scale, pick an item, add the weight to the invoice"}
             </p>
           </div>
         </div>
@@ -590,45 +600,6 @@ export const ScaleView: React.FC<ScaleViewProps> = ({
         </div>
       </div>
 
-      {/* If running inside iframe preview, explain reason and provide 1-click standalone tab button */}
-      {typeof window !== "undefined" && window.self !== window.top && !isScaleConnected && (
-        <div className="bg-gradient-to-r from-amber-50 via-sky-50 to-emerald-50 border-2 border-amber-400 p-4 rounded-3xl text-xs space-y-2.5 shadow-xs animate-fade-in">
-          <div className="flex items-start gap-2.5 text-amber-950 font-bold">
-            <ExternalLink className="text-amber-700 mt-0.5 shrink-0" size={18} />
-            <div className="leading-relaxed">
-              <div className="font-black text-xs sm:text-sm text-slate-900">
-                💡 سبب عدم استجابة الميزان وظهور الحظر: البرنامج يعمل داخل "إطار المعاينة" (iFrame)
-              </div>
-              <div className="text-[11px] text-slate-700 font-medium mt-1 leading-normal">
-                متصفح Google Chrome و Edge يمنع المنافذ التسلسلية وكابلات الـ USB من داخل الإطارات لحماية الحاسوب حتى لو كانت الأذونات مفعلة بالكامل (Ask أو Allow) في إعدادات كروم.
-                <strong> لكي يعمل الميزان فوراً ويستجيب بنقرة واحدة:</strong> افتح البرنامج في نافذة أو تبويب مستقل.
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-amber-200">
-            <a
-              href={typeof window !== "undefined" ? window.location.href : "#"}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white rounded-xl text-xs font-black flex items-center gap-2 cursor-pointer shadow-md transition-all active:scale-95 no-underline"
-            >
-              <ExternalLink size={14} />
-              <span>فتح البرنامج في نافذة مستقلة كاملة للاتصال الفوري بالميزان ↗️</span>
-            </a>
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard.writeText(window.location.href);
-                alert("تم نسخ رابط البرنامج! يمكنك الآن لصقه في تبويب جديد في كروم.");
-              }}
-              className="px-3 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded-xl text-xs font-bold cursor-pointer transition-all"
-            >
-              📋 نسخ الرابط
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* MAIN TWO-COLUMN WORKSPACE: Scale Terminal & Products Directory */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -645,76 +616,48 @@ export const ScaleView: React.FC<ScaleViewProps> = ({
 
             <div className="flex flex-wrap items-center gap-1.5">
               {!isScaleConnected ? (
-                <>
-                  <button
-                    onClick={async () => {
-                      setIsConnectingScale(true);
-                      setScaleError(null);
-                      try {
-                        const res = await scaleManager.connectSerial(baudRate);
-                        if (!res.success) setScaleError(res.message);
-                      } catch (err: any) {
-                        setScaleError(err.message || "خطأ أثناء ربط ميزان USB");
-                      } finally {
-                        setIsConnectingScale(false);
-                      }
-                    }}
-                    disabled={isConnectingScale}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-black transition-all cursor-pointer shadow-xs active:scale-95"
-                    title={isRtl ? "ربط ميزان كاشير إلكتروني بكابل USB أو COM" : "Connect USB/COM Scale"}
-                  >
-                    <Usb size={13} />
-                    <span>{isConnectingScale ? (isRtl ? "جاري الاتصال..." : "Connecting...") : (isRtl ? "ربط ميزان USB" : "USB Scale")}</span>
-                  </button>
-
-                  <button
-                    onClick={async () => {
-                      setIsConnectingScale(true);
-                      setScaleError(null);
-                      try {
-                        const res = await scaleManager.connectHid();
-                        if (!res.success) setScaleError(res.message);
-                      } catch (err: any) {
-                        setScaleError(err.message || "خطأ أثناء ربط ميزان USB المباشر");
-                      } finally {
-                        setIsConnectingScale(false);
-                      }
-                    }}
-                    disabled={isConnectingScale}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white rounded-xl text-xs font-black transition-all cursor-pointer shadow-xs active:scale-95"
-                    title={isRtl ? "ربط ميزان USB المباشر بدون تعريفات (WebHID)" : "Connect Direct USB Scale"}
-                  >
-                    <Layers size={13} />
-                    <span>{isRtl ? "USB مباشر" : "Direct USB"}</span>
-                  </button>
-
-                  <button
-                    onClick={async () => {
-                      setIsConnectingScale(true);
-                      setScaleError(null);
-                      try {
-                        const res = await scaleManager.connectBluetooth();
-                        if (!res.success) setScaleError(res.message);
-                      } catch (err: any) {
-                        setScaleError(err.message || "خطأ أثناء البحث عن البلوتوث");
-                      } finally {
-                        setIsConnectingScale(false);
-                      }
-                    }}
-                    disabled={isConnectingScale}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-black transition-all cursor-pointer shadow-xs active:scale-95"
-                    title={isRtl ? "ربط ميزان بلوتوث لاسلكي" : "Connect Bluetooth Scale"}
-                  >
-                    <Bluetooth size={13} />
-                    <span>{isRtl ? "بلوتوث" : "BT"}</span>
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setIsConnectingScale(true);
+                    setScaleError(null);
+                    try {
+                      const prof = SCALE_PROFILES.find((p) => p.id === selectedProfileId) || SCALE_PROFILES[0];
+                      const res = await scaleManager.connectSerial(prof);
+                      if (!res.success) setScaleError(res.message);
+                    } catch (err: any) {
+                      setScaleError(err.message || "خطأ أثناء ربط كابل الميزان التسلسلي");
+                    } finally {
+                      setIsConnectingScale(false);
+                    }
+                  }}
+                  disabled={isConnectingScale}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-black transition-all cursor-pointer shadow-xs active:scale-95"
+                  title={isRtl ? "ربط ميزان كاشير إلكتروني بكابل تسلسلي (RS232 إلى USB)" : "Connect RS232 / USB Serial Scale"}
+                >
+                  <Usb size={14} />
+                  <span>{isConnectingScale ? (isRtl ? "جاري الاتصال..." : "Connecting...") : (isRtl ? "🔌 ربط الميزان (Avery Berkel / USB)" : "Connect Scale")}</span>
+                </button>
               ) : (
                 <>
                   <span className="text-[11px] font-black text-emerald-700 bg-emerald-100 border border-emerald-300 px-2 py-1 rounded-xl flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                     <span>{scaleDeviceName || (isRtl ? "ميزان متصل" : "Connected")}</span>
                   </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setIsRequestingWeight(true);
+                      await scaleManager.requestWeightFromScale();
+                      setTimeout(() => setIsRequestingWeight(false), 500);
+                    }}
+                    disabled={isRequestingWeight}
+                    className="px-2.5 py-1.5 bg-amber-400 hover:bg-amber-500 text-slate-950 font-black text-xs rounded-xl flex items-center gap-1 cursor-pointer transition-all active:scale-95"
+                    title={isRtl ? "قراءة الوزن الآن من الميزان" : "Read Weight"}
+                  >
+                    <Zap size={13} className={isRequestingWeight ? "animate-spin" : ""} />
+                    <span>{isRtl ? "قراءة الوزن" : "Read"}</span>
+                  </button>
                   <button
                     onClick={async () => {
                       await scaleManager.disconnect();
@@ -777,12 +720,25 @@ export const ScaleView: React.FC<ScaleViewProps> = ({
 
               <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-rose-200">
                 <button
+                  type="button"
                   onClick={() => setShowTroubleshootModal(true)}
                   className="px-3 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer transition-all"
                 >
                   <HelpCircle size={13} className="text-amber-300" />
                   <span>فتح مساعد فحص الميزان والتعريفات 🛠️</span>
                 </button>
+
+                {typeof window !== "undefined" && window.self !== window.top && (
+                  <a
+                    href={typeof window !== "undefined" ? window.location.href : "#"}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black flex items-center gap-1 cursor-pointer no-underline"
+                  >
+                    <ExternalLink size={13} />
+                    <span>فتح في نافذة متصفح مستقلة للاتصال الفوري ↗️</span>
+                  </a>
+                )}
               </div>
             </div>
           )}
@@ -794,29 +750,38 @@ export const ScaleView: React.FC<ScaleViewProps> = ({
                 <Settings size={13} className="text-emerald-600" />
                 <span>{isRtl ? "إعدادات الربط المباشر مع ميزان الكاشير:" : "Hardware Scale Setup:"}</span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+              <div className="space-y-2 text-[11px]">
                 <div>
-                  <label className="text-slate-500 font-bold block mb-1">
-                    {isRtl ? "معدل النقل التسلسلي (Baud Rate):" : "Serial Baud Rate:"}
+                  <label className="text-slate-600 font-bold block mb-1">
+                    {isRtl ? "طراز الميزان وإعدادات المنفذ التسلسلي:" : "Scale Model & Port Profile:"}
                   </label>
                   <select
-                    value={baudRate}
+                    value={selectedProfileId}
                     onChange={(e) => {
-                      const b = parseInt(e.target.value, 10);
-                      setBaudRate(b);
-                      scaleManager.saveConfig({ baudRate: b });
+                      const newId = e.target.value;
+                      setSelectedProfileId(newId);
+                      const prof = SCALE_PROFILES.find((p) => p.id === newId);
+                      if (prof) {
+                        scaleManager.saveConfig({
+                          profileId: prof.id,
+                          baudRate: prof.baudRate,
+                          dataBits: prof.dataBits,
+                          parity: prof.parity,
+                          stopBits: prof.stopBits
+                        });
+                      }
                     }}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold"
+                    className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800"
                   >
-                    <option value={9600}>9600 (شائع لمعظم الموازين: CAS, Toledo, Digi, Rongta)</option>
-                    <option value={4800}>4800 (Dibal / DIGI)</option>
-                    <option value={2400}>2400</option>
-                    <option value={19200}>19200</option>
-                    <option value={115200}>115200</option>
+                    {SCALE_PROFILES.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
-                <div className="flex flex-col justify-end text-[10px] text-slate-600">
-                  💡 {isRtl ? "يدعم قراءة الموازين المتصلة عبر USB أو COM أو كابل RS-232 التسلسلي مباشرة." : "Direct reading from USB or RS232 COM port scales."}
+                <div className="text-[10px] text-slate-600 bg-white p-2 rounded-lg border border-slate-200">
+                  💡 {isRtl ? "ميزان Avery Berkel IX 202 يستخدم عادةً بروتوكول 9600 - 7,E,1 أو 8,N,1. عند الضغط على زر الربط، سيتم استخدام هذا الإعداد تلقائياً." : "Direct reading from Avery Berkel, CAS, Toledo scales."}
                 </div>
               </div>
             </div>
@@ -899,6 +864,63 @@ export const ScaleView: React.FC<ScaleViewProps> = ({
                 {finalPrice.toFixed(2)} <span className="text-xs text-amber-800 font-sans">{translatedCurrency}</span>
               </div>
             </div>
+
+            {/* Real-time Hardware Avery Berkel Trigger Actions */}
+            {!isScaleConnected ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  setIsConnectingScale(true);
+                  setScaleError(null);
+                  try {
+                    const prof = SCALE_PROFILES.find((p) => p.id === selectedProfileId) || SCALE_PROFILES[0];
+                    const res = await scaleManager.connectSerial(prof);
+                    if (!res.success) setScaleError(res.message);
+                  } catch (err: any) {
+                    setScaleError(err.message || "خطأ أثناء ربط كابل الميزان");
+                  } finally {
+                    setIsConnectingScale(false);
+                  }
+                }}
+                disabled={isConnectingScale}
+                className="w-full mt-3 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-2xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 shadow-md cursor-pointer active:scale-98 transition-all"
+              >
+                <Usb size={16} />
+                <span>{isConnectingScale ? (isRtl ? "جاري الاتصال بالميزان..." : "Connecting...") : (isRtl ? "🔌 ربط ميزان Avery Berkel (كابل RS232 / USB)" : "Connect Scale")}</span>
+              </button>
+            ) : (
+              <div className="w-full mt-3 space-y-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setIsRequestingWeight(true);
+                    await scaleManager.requestWeightFromScale();
+                    setTimeout(() => setIsRequestingWeight(false), 500);
+                  }}
+                  disabled={isRequestingWeight}
+                  className="w-full py-2.5 px-4 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-slate-950 rounded-2xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 shadow-md cursor-pointer active:scale-98 transition-all"
+                >
+                  <Zap size={16} className={isRequestingWeight ? "animate-spin" : ""} />
+                  <span>{isRtl ? "⚡ قراءة الوزن الآن من الميزان (أو اضغط زر * في الميزان)" : "⚡ Read Weight Now from Scale"}</span>
+                </button>
+
+                <div className="bg-emerald-100/80 border border-emerald-300 rounded-xl px-3 py-1.5 text-[11px] text-emerald-950 font-bold flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 truncate">
+                    <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
+                    <span className="truncate">{scaleDeviceName}</span>
+                  </span>
+                  <button
+                    onClick={async () => {
+                      await scaleManager.disconnect();
+                      setIsScaleConnected(false);
+                    }}
+                    className="text-red-700 hover:underline shrink-0 text-[10px] font-black cursor-pointer mr-1"
+                  >
+                    {isRtl ? "فصل" : "Disconnect"}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* USER REQUESTED: DIRECT EASY WEIGHT INPUT (Grams & KG inputs + Quick Steppers) */}

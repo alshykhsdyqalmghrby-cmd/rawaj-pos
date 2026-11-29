@@ -496,7 +496,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
 
                 {customProducts.length === 0 ? (
                   <div className="text-center py-4 bg-white/70 border border-dashed border-teal-200 rounded-xl">
-                    <span className="text-[10px] font-bold text-neutral-510 block">
+                    <span className="text-[10px] font-bold text-slate-600 block">
                       {currentLang === "ar"
                         ? "⚠️ لم تقم بإضافة أي منتج مخصص بعد. اكتب بيانات منتجك الأول أعلاه وانقر إضافة!"
                         : "⚠️ No custom products added yet. Enter details above and click add!"}
@@ -596,7 +596,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
           {setupType === null && (
             <button
               onClick={onSkip}
-              className="w-full py-3.5 bg-neutral-100 border border-neutral-250 rounded-xl text-neutral-600 hover:text-neutral-800 hover:bg-neutral-200 text-xs font-black transition-all cursor-pointer text-center"
+              className="w-full py-3.5 bg-neutral-100 border border-slate-200 rounded-xl text-neutral-600 hover:text-neutral-800 hover:bg-neutral-200 text-xs font-black transition-all cursor-pointer text-center"
             >
               {welcomeT.skipToPos[langKey]}
             </button>

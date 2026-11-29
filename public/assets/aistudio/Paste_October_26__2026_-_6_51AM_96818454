@@ -1,0 +1,1605 @@
+import express, { Request, Response, NextFunction } from "express";
+import path from "path";
+import crypto from "crypto";
+import { createServer as createViteServer } from "vite";
+import { GoogleGenAI } from "@google/genai";
+import dotenv from "dotenv";
+import Stripe from "stripe";
+import fs from "fs";
+
+dotenv.config();
+
+/* =====================================================================
+ * Configuration
+ * ===================================================================== */
+
+const IS_PROD = process.env.NODE_ENV === "production";
+// Sandbox (fake payments) is ON in development and OFF in production unless explicitly enabled.
+const SANDBOX_ENABLED = process.env.ALLOW_SANDBOX_PAYMENTS === "true" || !IS_PROD;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MONTH_MS = 30 * DAY_MS;
+const YEAR_MS = 365 * DAY_MS;
+const LIFETIME_MS = 100 * 365 * DAY_MS;
+const TRIAL_MS = 30 * DAY_MS;
+
+const DATA_DIR = process.env.DATA_DIR || process.cwd();
+const ACCOUNTS_DB_PATH = path.join(DATA_DIR, "db_accounts.json");
+const LICENSES_DB_PATH = path.join(DATA_DIR, "db_licenses.json");
+const PAYMENTS_DB_PATH = path.join(DATA_DIR, "db_payments.json");
+const SUPPORT_DB_PATH = path.join(DATA_DIR, "db_support_requests.json");
+
+const DEFAULT_COUNTRY_CODE = (process.env.DEFAULT_COUNTRY_CODE || "966").replace(/\D/g, "");
+const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || "";
+
+const hasOwn = (o: any, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+
+/* =====================================================================
+ * Secrets: session signing, admin token, master license codes
+ * ===================================================================== */
+
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex");
+if (!process.env.SESSION_SECRET) {
+  console.warn("[SECURITY] SESSION_SECRET is not set: a random one was generated, logins will be invalidated on every restart.");
+}
+
+let ADMIN_TOKEN = process.env.ADMIN_TOKEN || "";
+if (!ADMIN_TOKEN) {
+  ADMIN_TOKEN = crypto.randomBytes(24).toString("hex");
+  console.warn("[SECURITY] ADMIN_TOKEN is not set. A temporary admin token was generated for this run:");
+  console.warn(`           ${ADMIN_TOKEN}`);
+}
+
+function normalizeCode(s: string): string {
+  return String(s || "").trim().toLowerCase().replace(/[\s.-]/g, "");
+}
+
+function parseCodeList(envValue: string | undefined): Set<string> {
+  return new Set(
+    (envValue || "")
+      .split(",")
+      .map((s) => normalizeCode(s))
+      .filter((s) => s.length > 0)
+  );
+}
+
+// Master activation codes now come from .env (never from source code)
+const MASTER_LIFETIME = parseCodeList(process.env.MASTER_CODES_LIFETIME);
+const MASTER_YEARLY = parseCodeList(process.env.MASTER_CODES_YEARLY);
+const MASTER_TRIAL = parseCodeList(process.env.MASTER_CODES_TRIAL);
+
+type MasterTier = "lifetime" | "yearly" | "trial" | null;
+
+function detectMasterTier(pwd: unknown): MasterTier {
+  if (typeof pwd !== "string" || !pwd) return null;
+  const n = normalizeCode(pwd);
+  if (MASTER_LIFETIME.has(n)) return "lifetime";
+  if (MASTER_YEARLY.has(n)) return "yearly";
+  if (MASTER_TRIAL.has(n)) return "trial";
+  return null;
+}
+
+/* =====================================================================
+ * Crypto helpers (passwords + signed session tokens)
+ * ===================================================================== */
+
+function hashSecret(secret: string): string {
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(secret, salt, 64);
+  return `scrypt$${salt.toString("hex")}$${hash.toString("hex")}`;
+}
+
+function verifySecret(secret: string, stored: unknown): boolean {
+  if (typeof secret !== "string" || typeof stored !== "string") return false;
+  const parts = stored.split("$");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  try {
+    const salt = Buffer.from(parts[1], "hex");
+    const expected = Buffer.from(parts[2], "hex");
+    const actual = crypto.scryptSync(secret, salt, expected.length);
+    return crypto.timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
+}
+
+function checkPassword(password: unknown, stored: unknown): boolean {
+  if (typeof password !== "string") return false;
+  return verifySecret(password, stored) || verifySecret(password.trim(), stored);
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const ba = Buffer.from(String(a));
+  const bb = Buffer.from(String(b));
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+function signToken(payload: { sub: string; role: "merchant" | "admin" }, ttlMs = 30 * DAY_MS): string {
+  const body = Buffer.from(JSON.stringify({ ...payload, exp: Date.now() + ttlMs })).toString("base64url");
+  const sig = crypto.createHmac("sha256", SESSION_SECRET).update(body).digest("base64url");
+  return `${body}.${sig}`;
+}
+
+function verifyToken(token: string): { sub: string; role: string; exp: number } | null {
+  if (!token || typeof token !== "string") return null;
+  const [body, sig] = token.split(".");
+  if (!body || !sig) return null;
+  const expected = crypto.createHmac("sha256", SESSION_SECRET).update(body).digest("base64url");
+  if (!safeEqual(sig, expected)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    if (!payload || typeof payload.exp !== "number" || payload.exp < Date.now()) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function getBearer(req: Request): string {
+  const h = req.headers.authorization;
+  if (typeof h === "string" && h.startsWith("Bearer ")) return h.slice(7).trim();
+  const x = req.headers["x-admin-token"];
+  return typeof x === "string" ? x.trim() : "";
+}
+
+function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  const token = getBearer(req);
+  if (token) {
+    if (safeEqual(token, ADMIN_TOKEN)) return next();
+    const payload = verifyToken(token);
+    if (payload && payload.role === "admin") return next();
+  }
+  res.status(401).json({ error: "Unauthorized" });
+}
+
+function isAdminRequest(req: Request): boolean {
+  const token = getBearer(req);
+  if (!token) return false;
+  if (safeEqual(token, ADMIN_TOKEN)) return true;
+  const payload = verifyToken(token);
+  return !!payload && payload.role === "admin";
+}
+
+/* =====================================================================
+ * Tiny in-memory rate limiter
+ * ===================================================================== */
+
+const rateHits = new Map<string, { count: number; reset: number }>();
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of rateHits) if (v.reset < now) rateHits.delete(k);
+}, 60 * 1000).unref();
+
+function rateLimit(name: string, max: number, windowMs: number, keyFn?: (req: Request) => string) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const key = `${name}:${keyFn ? keyFn(req) : req.ip}`;
+    const now = Date.now();
+    const hit = rateHits.get(key);
+    if (!hit || hit.reset < now) {
+      rateHits.set(key, { count: 1, reset: now + windowMs });
+      return next();
+    }
+    hit.count++;
+    if (hit.count > max) {
+      res.setHeader("Retry-After", String(Math.ceil((hit.reset - now) / 1000)));
+      res.status(429).json({ error: "محاولات كثيرة جداً، يرجى المحاولة لاحقاً." });
+      return;
+    }
+    next();
+  };
+}
+
+/* =====================================================================
+ * Safe JSON file storage (atomic writes, never overwrites a corrupted file)
+ * ===================================================================== */
+
+function readJsonFile<T>(file: string, fallback: T): T {
+  if (!fs.existsSync(file)) return fallback;
+  const raw = fs.readFileSync(file, "utf8");
+  if (raw.trim() === "") return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch (err) {
+    const backup = `${file}.corrupt-${Date.now()}`;
+    try {
+      fs.copyFileSync(file, backup);
+    } catch (_) {}
+    console.error(`[DB] ${path.basename(file)} is corrupted. A copy was saved to ${backup}. NOT overwriting it.`);
+    throw new Error("Database file is corrupted");
+  }
+}
+
+function writeJsonAtomic(file: string, data: unknown) {
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
+  fs.renameSync(tmp, file);
+}
+
+function loadServerAccounts(): Record<string, any> {
+  const db = readJsonFile<Record<string, any>>(ACCOUNTS_DB_PATH, {});
+  return db && typeof db === "object" && !Array.isArray(db) ? db : {};
+}
+
+function saveServerAccounts(accounts: Record<string, any>) {
+  try {
+    writeJsonAtomic(ACCOUNTS_DB_PATH, accounts);
+  } catch (err) {
+    console.error("Error saving accounts DB file on disk", err);
+    throw err;
+  }
+}
+
+function loadServerLicenses(): any[] {
+  const v = readJsonFile<any[]>(LICENSES_DB_PATH, []);
+  return Array.isArray(v) ? v : [];
+}
+
+function saveServerLicenses(licenses: any[]) {
+  writeJsonAtomic(LICENSES_DB_PATH, licenses);
+}
+
+/** Idempotency: remember processed payment references so one payment can't be applied twice */
+function markPaymentProcessed(refId: string): boolean {
+  const data = readJsonFile<{ processed: string[] }>(PAYMENTS_DB_PATH, { processed: [] });
+  const processed = Array.isArray(data.processed) ? data.processed : [];
+  if (processed.includes(refId)) return false;
+  processed.push(refId);
+  writeJsonAtomic(PAYMENTS_DB_PATH, { processed: processed.slice(-5000) });
+  return true;
+}
+
+/* =====================================================================
+ * Phone helpers
+ * ===================================================================== */
+
+function normalizePhone(phone: unknown): string {
+  if (typeof phone !== "string" && typeof phone !== "number") return "";
+  // Convert Eastern Arabic numerals (٠-٩) to ASCII (0-9)
+  const normalized = String(phone).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d).toString());
+  // Strip everything except ASCII 0-9 digits
+  return normalized.replace(/[^0-9]/g, "");
+}
+
+/** Canonical comparison key: ignores country code and leading zeros (exact match, not "last 8 digits") */
+function phoneKey(phone: string): string {
+  let d = normalizePhone(phone);
+  d = d.replace(/^00/, "");
+  d = d.replace(/^(20|966)(?=\d{9,10}$)/, "");
+  d = d.replace(/^0+/, "");
+  return d;
+}
+
+function findAccountKey(db: Record<string, any>, identifier: unknown): string | null {
+  const raw = String(identifier ?? "").trim().toLowerCase();
+  if (!raw) return null;
+  if (hasOwn(db, raw)) return raw;
+
+  const digits = normalizePhone(raw);
+  if (digits && hasOwn(db, digits)) return digits;
+
+  const looksLikePhone = /^[+\d\s()\-٠-٩]+$/.test(raw);
+  const pk = looksLikePhone ? phoneKey(raw) : "";
+
+  for (const k of Object.keys(db)) {
+    const acc = db[k];
+    if (acc && acc.email && String(acc.email).toLowerCase() === raw) return k;
+    if (pk.length >= 8 && phoneKey(String(acc?.phone || k)) === pk) return k;
+  }
+  return null;
+}
+
+function toInternationalPhone(input: string): string {
+  let d = normalizePhone(input);
+  if (d.startsWith("00")) d = d.slice(2);
+  if (/^01\d{9}$/.test(d)) return "20" + d.slice(1); // Egypt mobile
+  if (d.startsWith("0")) d = d.slice(1);
+  if (d.length === 9) return DEFAULT_COUNTRY_CODE + d;
+  return d;
+}
+
+/* =====================================================================
+ * Account / subscription logic
+ * ===================================================================== */
+
+function computeSubscription(acc: any, now = Date.now()) {
+  const trialEnd = Number.isFinite(Date.parse(acc?.trialEndDate)) ? Date.parse(acc.trialEndDate) : 0;
+  const lifetime = acc?.tier === "lifetime" || acc?.subscriptionExpiresAt === "lifetime";
+  if (lifetime) return { isSubscribed: true, status: "active", tier: "lifetime" };
+
+  const subEndParsed = acc?.subscriptionExpiresAt ? Date.parse(acc.subscriptionExpiresAt) : NaN;
+  const subEnd = Number.isFinite(subEndParsed) ? subEndParsed : trialEnd;
+  const paidFlag = Boolean(acc?.isSubscribed) || acc?.subscriptionStatus === "active";
+
+  if (paidFlag && subEnd > now) {
+    return { isSubscribed: true, status: "active", tier: acc.tier && acc.tier !== "free" ? acc.tier : "active" };
+  }
+  if (!paidFlag && trialEnd > now) {
+    return { isSubscribed: false, status: "trialing", tier: "free" };
+  }
+  return { isSubscribed: false, status: "expired", tier: acc?.tier && acc.tier !== "lifetime" ? acc.tier : "free" };
+}
+
+function publicAccount(acc: any, extra: Record<string, any> = {}) {
+  const { code, codeHash, ...rest } = acc || {};
+  const sub = computeSubscription(acc);
+  return { ...rest, isSubscribed: sub.isSubscribed, subscriptionStatus: sub.status, tier: sub.tier, ...extra };
+}
+
+/** Limited view for unauthenticated sync calls (no email / no private fields) */
+function minimalAccount(acc: any) {
+  const sub = computeSubscription(acc);
+  return {
+    tenantId: acc.tenantId,
+    phone: acc.phone,
+    storeName: acc.storeName,
+    storeType: acc.storeType,
+    createdAt: acc.createdAt,
+    trialStartDate: acc.trialStartDate,
+    trialEndDate: acc.trialEndDate,
+    subscriptionExpiresAt: acc.subscriptionExpiresAt,
+    suspended: Boolean(acc.suspended),
+    isTrialExpired: sub.status === "expired",
+    isSubscribed: sub.isSubscribed,
+    subscriptionStatus: sub.status,
+    tier: sub.tier
+  };
+}
+
+function applyLifetime(acc: any) {
+  acc.isSubscribed = true;
+  acc.subscriptionStatus = "active";
+  acc.tier = "lifetime";
+  acc.subscriptionExpiresAt = "lifetime";
+  acc.trialEndDate = new Date(Date.now() + LIFETIME_MS).toISOString();
+  acc.isTrialExpired = false;
+}
+
+function applyYearly(acc: any) {
+  const cur = computeSubscription(acc);
+  if (cur.tier === "lifetime") return; // never downgrade
+  if (cur.status === "active" && acc.tier === "yearly") return; // already active: don't re-extend on every login
+  const end = new Date(Date.now() + YEAR_MS).toISOString();
+  acc.isSubscribed = true;
+  acc.subscriptionStatus = "active";
+  acc.tier = "yearly";
+  acc.subscriptionExpiresAt = end;
+  acc.trialEndDate = end;
+  acc.isTrialExpired = false;
+}
+
+function applyMonthly(acc: any) {
+  if (computeSubscription(acc).tier === "lifetime") return;
+  acc.isSubscribed = true;
+  acc.subscriptionStatus = "active";
+  acc.tier = "monthly";
+  acc.subscriptionExpiresAt = new Date(Date.now() + MONTH_MS).toISOString();
+  acc.isTrialExpired = false;
+}
+
+function activatePlan(acc: any, planId: string) {
+  if (planId === "lifetime") applyLifetime(acc);
+  else if (planId === "yearly") applyYearly(acc);
+  else applyMonthly(acc);
+}
+
+function activateTenant(tenantId: string, planId: string): any | null {
+  const db = loadServerAccounts();
+  const key = Object.keys(db).find((k) => db[k].tenantId === String(tenantId));
+  if (!key) return null;
+  activatePlan(db[key], hasOwn(PLANS, planId) ? planId : "monthly");
+  saveServerAccounts(db);
+  return db[key];
+}
+
+function createAccount(cleanPhone: string, opts: { password: string; email?: string; storeName?: string; storeType?: string }) {
+  const now = new Date();
+  return {
+    phone: cleanPhone,
+    codeHash: hashSecret(opts.password.trim()),
+    tenantId: cleanPhone,
+    storeName: opts.storeName || `متجر ${cleanPhone}`,
+    storeType: opts.storeType || "نظام نقاط البيع Windows POS",
+    createdAt: now.toISOString(),
+    email: (opts.email || `${cleanPhone}@nexuspos.com`).trim().toLowerCase(),
+    trialStartDate: now.toISOString(),
+    trialEndDate: new Date(now.getTime() + TRIAL_MS).toISOString(),
+    isSubscribed: false,
+    subscriptionStatus: "trialing",
+    tier: "free",
+    suspended: false
+  } as any;
+}
+
+function sessionFor(acc: any) {
+  const role = acc.role === "admin" ? "admin" : "merchant";
+  return signToken({ sub: String(acc.tenantId || acc.phone), role });
+}
+
+/** Startup: hash any legacy plaintext passwords and make sure the super admin exists (from .env) */
+function migrateLegacyAccounts() {
+  try {
+    const db = loadServerAccounts();
+    let changed = false;
+    for (const k of Object.keys(db)) {
+      const acc = db[k];
+      if (!acc || typeof acc !== "object") continue;
+      if (typeof acc.code === "string" && !acc.codeHash) {
+        acc.codeHash = hashSecret(acc.code);
+        delete acc.code;
+        changed = true;
+      } else if (acc.code !== undefined) {
+        delete acc.code;
+        changed = true;
+      }
+    }
+    if (changed) {
+      saveServerAccounts(db);
+      console.log("[SECURITY] Legacy plaintext passwords were converted to hashes.");
+    }
+  } catch (err) {
+    console.error("[SECURITY] Legacy account migration failed:", err);
+  }
+}
+
+function ensureSuperAdmin() {
+  const phone = normalizePhone(process.env.SUPER_ADMIN_PHONE || "");
+  const code = process.env.SUPER_ADMIN_CODE || "";
+  if (!phone || !code) {
+    console.warn("[SECURITY] SUPER_ADMIN_PHONE / SUPER_ADMIN_CODE are not set: no admin account will be created.");
+    return;
+  }
+  try {
+    const db = loadServerAccounts();
+    const key = findAccountKey(db, phone) || phone;
+    const acc = db[key] || createAccount(phone, { password: code, storeName: "لوحة التحكم الرئيسية", storeType: "إداري" });
+    if (!verifySecret(code, acc.codeHash)) acc.codeHash = hashSecret(code);
+    if (process.env.SUPER_ADMIN_EMAIL) acc.email = process.env.SUPER_ADMIN_EMAIL.trim().toLowerCase();
+    acc.role = "admin";
+    acc.suspended = false;
+    applyLifetime(acc);
+    db[key] = acc;
+    saveServerAccounts(db);
+  } catch (err) {
+    console.error("[SECURITY] Failed to ensure super admin account:", err);
+  }
+}
+
+/* =====================================================================
+ * Plans / Stripe
+ * ===================================================================== */
+
+const PLAN_BASE: Record<string, { name: string; priceUsd: number; billingPeriod: string }> = {
+  monthly: { name: "الاشتراك الشهري الميسر", priceUsd: 4, billingPeriod: "شهري" },
+  yearly: { name: "الاشتراك السنوي التوفيري", priceUsd: 30, billingPeriod: "سنوي" },
+  lifetime: { name: "اشتراك مدى الحياة للأبد", priceUsd: 250, billingPeriod: "مدى الحياة للأبد" }
+};
+
+// SAR price is calculated on the SERVER (USD * 3.75) unless overridden by PRICE_SAR_MONTHLY / _YEARLY / _LIFETIME
+const PLANS: Record<string, { name: string; priceUsd: number; priceSar: number; billingPeriod: string }> = {};
+for (const id of Object.keys(PLAN_BASE)) {
+  const override = Number(process.env[`PRICE_SAR_${id.toUpperCase()}`]);
+  PLANS[id] = {
+    ...PLAN_BASE[id],
+    priceSar: Number.isFinite(override) && override > 0 ? override : Math.round(PLAN_BASE[id].priceUsd * 3.75 * 100) / 100
+  };
+}
+
+let stripeClient: Stripe | null = null;
+function getStripeClient(): Stripe | null {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key || !/^(sk|rk)_/.test(key)) return null;
+  if (!stripeClient) stripeClient = new Stripe(key);
+  return stripeClient;
+}
+
+/* =====================================================================
+ * Local smart-support fallback (offline / no API key)
+ * ===================================================================== */
+
+const getSmartArabicFallbackAnswer = (userMsg: string): string => {
+  const msg = userMsg.toLowerCase();
+
+  if (msg.includes("منتج") || msg.includes("ضيف") || msg.includes("أضيف") || msg.includes("اضيف") || msg.includes("مخزن") || msg.includes("مخزون") || msg.includes("سلع") || msg.includes("أصناف") || msg.includes("اصناف")) {
+    return "إليك طريقة إضافة منتج جديد يدوياً بالتفصيل:\n\n" +
+      "1. توجه إلى صفحة **📦 المخازن والمنتجات** من القائمة الرئيسية.\n" +
+      "2. اضغط على الزر الأخضر **(إضافة منتج جديد +)** المتواجد بأعلى الصفحة.\n" +
+      "3. قم بتعبئة بيانات المنتج:\n" +
+      "   - **اسم المنتج:** مثل (قهوة دبل إسبريسو).\n" +
+      "   - **الباركود:** يمكنك كتابته يدوياً، أو الضغط على رمز الكاميرا 📷 الملاصق للحقل لقراءته تلقائياً.\n" +
+      "   - **سعر الشراء وسعر البيع:** لتحديد هامش الربح.\n" +
+      "   - **النسبة الضريبية:** حدد القيمة المضافة (مثل 15%).\n" +
+      "   - **الكمية المتوفرة:** لتتبع المخزون.\n" +
+      "4. انقر فوق **حفظ وإضافة للمخزن** ليظهر المنتج فوراً بشاشة الكاشير والمبيعات السريعة.";
+  }
+
+  if (msg.includes("باركود") || msg.includes("الكاميرا") || msg.includes("كاميرا") || msg.includes("كاميره") || msg.includes("قارئ")) {
+    return "نعم! قارئ الباركود عبر الكاميرا مدمج ومدعوم بالكامل بالمنظومة:\n\n" +
+      "- **على شاشة الكاشير ( POS ):** ستجد حقل البحث وعن يمينه أيقونة كاميرا صغيرة 📷. بمجرد النقر عليها، سيطلب المتصفح إذن تشغيل الكاميرا. وجه باركود المنتج أمام الكاميرا وسيتم مسحه وتنزيله للفاتورة تلقائياً.\n" +
+      "- **عند إضافة منتج بالمستودع:** يمكنك أيضاً استخدام نفس أيقونة الكاميرا بجوار حقل الباركود لملء رمز المنتج أوتوماتيكياً دون كتابته يدوياً.\n\n" +
+      "⚠️ *تنبيه:* تأكد دائماً من السماح للمتصفح بالوصول لـ 'الكاميرا' من خلال نافذة الأذونات المنسدلة عند أول استخدام.";
+  }
+
+  if (msg.includes("تقرير") || msg.includes("أرباح") || msg.includes("ارباح") || msg.includes("مبيعات") || msg.includes("المبيعات") || msg.includes("فاتورة") || msg.includes("فواتير") || msg.includes("فاتوره")) {
+    return "تعتبر شاشة التقارير والمبيعات لوحة القيادة لنجاح منشأتك المالي:\n\n" +
+      "1. ادخل لقسم **📊 التقارير والإيرادات** من القائمة الجانبية للكاشير.\n" +
+      "2. الميزات الفورية المتاحة:\n" +
+      "   - **رصد الدخل الإجمالي والصافي:** يحسب النظام أرباحك الحقيقية بعد استقطاع تكاليف الشراء والضريبة المضافة.\n" +
+      "   - **ساعات الذروة:** ستجد رسماً بيانياً تفاعلياً يوضح أكثر الساعات طلباً لتوزيع موظفيك بذكاء.\n" +
+      "   - **الفواتير المصدرة:** جدول كامل بجميع المبيعات السابقة مع إمكانية استرجاع أي فاتورة، أو إعادة طباعتها متضمنة رمز QR الضريبي بالكامل.\n" +
+      "   - **تحليل الأصناف:** لمعرفة أكثر المقادير والمنتجات بيعاً وتدفقاً بالمحل.";
+  }
+
+  if (msg.includes("موظف") || msg.includes("رواتب") || msg.includes("راتب") || msg.includes("بصمة") || msg.includes("موظفين") || msg.includes("حضور")) {
+    return "إدارة شؤون الموظفين والرواتب وحضورهم مسهّلة بالكامل:\n\n" +
+      "1. افتح صفحة **👥 الموظفين والرواتب** من القائمة الجانبية.\n" +
+      "2. **إضافة موظف:** أدرج اسمه، ورقم جواله، وقيمة راتبه الأساسي لكل ساعة أو لكل شهر.\n" +
+      "3. **نظام البصمة والحضور الرقمي:** يستطيع كل موظف تسجيل حضوره (بصمة دخول) وانصرافه (بصمة خروج) بضغطة زر واحدة عند الحضور للمحل.\n" +
+      "4. **حساب الراتب التلقائي:** يقوم النظام تلقائياً بضرب ساعات العمل الفعلية في أجر الساعة لاحتساب الراتب الشهري المستحق وتصدير كشف الرواتب مع خيار تعديل الدفعات.";
+  }
+
+  if (msg.includes("ديون") || msg.includes("دين") || msg.includes("عملاء") || msg.includes("العملاء") || msg.includes("آجل") || msg.includes("اجل") || msg.includes("دفعة")) {
+    return "يتيح لك نظام نيكسوس كاشير تتبع حساب الديون والبيع الآجل بكفاءة متناهية:\n\n" +
+      "1. اذهب لتبويب **💸 الديون والآجل** من القائمة.\n" +
+      "2. **إضافة دين جديد:** سجل اسم العميل (أو المنشأة) والمبلغ المستحق الأساسي.\n" +
+      "3. **تحصيل الديون:** عند قيام العميل بسداد جزء من الدين، اضغط زر **(جدولة / تسديد دفعة)** وسجل المبلغ المستلم ليرتبط بملفه ويقيد في الخزينة تلقائياً.\n" +
+      "4. **إجمالي الديون المعلقة:** مؤشر سريع في الرأس يوضح لك مجموع الديون المستحقة لتسهيل المتابعة الفورية.";
+  }
+
+  if (msg.includes("مرحبا") || msg.includes("سلام") || msg.includes("هلا") || msg.includes("اهلان") || msg.includes("أهلاً") || msg.includes("كيف") || msg.includes("مين") || msg.includes("انت") || msg.includes("أنت") || msg.includes("مسئول") || msg.includes("دعم")) {
+    return "أهلاً بك! أنا **روبوت الدعم الفني والذكي** لنظام برق كاشير (BARQ CASHIER). 🤖\n\n" +
+      "مهمتي تفهم متطلباتك الفنية والمساعدة الفورية في تشغيل الكاشير والمحاسبة بمتجرك.\n\n" +
+      "سأجيبك بكل سرور عن مواضيع مثل:\n" +
+      "- **إضافة المنتجات للمخازن** وتحديد الأسعار 📋\n" +
+      "- **تفعيل قارئ الباركود** باستخدام كاميرا الجوال أو الكمبيوتر 📷\n" +
+      "- **تصدير ومراجعة التقارير** المالية المبسطة والفاتورة الضريبية 📊\n" +
+      "- **إدارة الموظفين والرواتب** ونوافذ الحضور الرقمية 👥\n" +
+      "- **تتبع ديون العملاء والبيع الآجل** وتحصيل الدفعات 💸\n\n" +
+      "كيف يمكنني دعمك اليوم وبم تبدأ تساؤلاتك الموقرة؟";
+  }
+
+  return "أهلاً بك! أنا **روبوت الدعم الفني والذكي** لنظام برق كاشير. 🤖\n\n" +
+    "سؤالك مهم جداً ومحل اهتمامنا. لإرساله مباشرة إلى المهندسين ومراجعة طلبك يدويّاً، يرجى ملء نموذج **(إرسال المتطلبات بالبريد الإلكتروني)** جهة اليمين، وسنقوم بمتابعة طلبك مراجعة دقيقة وتطبيقه بمتجرك فوراً.\n\n" +
+    "أو يمكنك الاستفسار مني عن الخطوات التشغيلية للنظام مثل:\n" +
+    "- كيفية إضافة صنف جديد للمخازن والباركود\n" +
+    "- تفعيل كاميرا الباركود بمحل الكاشير\n" +
+    "- قراءة التقارير، السحبيات والآجل والديون\n" +
+    "- تفعيل حسابات وجزئيات الموظفين والرواتب والعمل.";
+};
+
+/* =====================================================================
+ * Server
+ * ===================================================================== */
+
+async function startServer() {
+  const app = express();
+  const PORT = Number(process.env.PORT) || 3000;
+
+  if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY) || 1);
+
+  /* ---------- Stripe webhook (needs the RAW body, so it is registered BEFORE express.json) ---------- */
+  app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), (req: Request, res: Response) => {
+    try {
+      const stripe = getStripeClient();
+      const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+      let event: any;
+
+      if (stripe && webhookSecret) {
+        const sig = req.headers["stripe-signature"];
+        if (typeof sig !== "string") {
+          res.status(400).json({ error: "Missing stripe-signature" });
+          return;
+        }
+        event = stripe.webhooks.constructEvent(req.body, sig, webhookSecret);
+      } else if (SANDBOX_ENABLED) {
+        console.warn("[STRIPE WEBHOOK] Unsigned event accepted (sandbox only).");
+        event = JSON.parse(Buffer.isBuffer(req.body) ? req.body.toString("utf8") : JSON.stringify(req.body || {}));
+      } else {
+        res.status(503).json({ error: "Webhook not configured" });
+        return;
+      }
+
+      console.log(`[STRIPE WEBHOOK] Received event type: ${event?.type}`);
+
+      let tenantId: string | null = null;
+      let planId = "monthly";
+      let refId: string | null = null;
+
+      if (event?.type === "checkout.session.completed") {
+        const obj = event.data?.object;
+        if (obj?.payment_status && obj.payment_status !== "paid") {
+          res.json({ received: true, ignored: "not paid" });
+          return;
+        }
+        tenantId = obj?.metadata?.tenantId || obj?.metadata?.tenant_id || null;
+        planId = obj?.metadata?.planId || obj?.metadata?.plan_id || "monthly";
+        refId = obj?.id || null;
+      } else if (event?.type === "payment_intent.succeeded") {
+        const obj = event.data?.object;
+        tenantId = obj?.metadata?.tenantId || obj?.metadata?.tenant_id || null;
+        planId = obj?.metadata?.planId || obj?.metadata?.plan_id || "monthly";
+        refId = obj?.id || null;
+      }
+
+      if (tenantId && refId) {
+        if (!markPaymentProcessed(refId)) {
+          res.json({ received: true, duplicate: true });
+          return;
+        }
+        const acc = activateTenant(tenantId, planId);
+        if (acc) {
+          console.log(`[WEBHOOK SUCCESS] Tenant ${tenantId} activated (${planId}).`);
+          res.json({ success: true, message: `TenantId ${tenantId} activated successfully via Webhook.` });
+          return;
+        }
+        console.warn(`[WEBHOOK WARNING] Tenant ${tenantId} not found in database!`);
+      }
+
+      res.json({ received: true });
+    } catch (err: any) {
+      console.error("[WEBHOOK ERROR] Stripe Event Processor Failed:", err?.message || err);
+      res.status(400).json({ error: "Invalid webhook" });
+    }
+  });
+
+  // Middleware to parse JSON
+  app.use(express.json({ limit: "1mb" }));
+
+  // Basic hardening headers
+  app.use((req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    next();
+  });
+
+  // CORS (to support Capacitor / Windows desktop / Web origins).
+  // Auth uses Authorization headers (no cookies). Set ALLOWED_ORIGINS=a,b,c to restrict origins.
+  const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (allowedOrigins.length === 0) {
+      res.setHeader("Access-Control-Allow-Origin", "*");
+    } else if (origin && allowedOrigins.includes(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+    }
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-tenant-id, x-admin-token");
+    if (req.method === "OPTIONS") {
+      res.sendStatus(200);
+      return;
+    }
+    next();
+  });
+
+  // Initialize Gemini via GoogleGenAI SDK
+  const geminiApiKey = process.env.GEMINI_API_KEY;
+  let ai: GoogleGenAI | null = null;
+  if (geminiApiKey && geminiApiKey !== "MY_GEMINI_API_KEY" && geminiApiKey.trim() !== "") {
+    ai = new GoogleGenAI({
+      apiKey: geminiApiKey,
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build"
+        }
+      }
+    });
+  }
+
+  /* ---------- 1. AI help-center chatbot ---------- */
+  app.post("/api/chat", rateLimit("chat", 30, 10 * 60 * 1000), async (req: Request, res: Response) => {
+    const { message, history } = req.body || {};
+    try {
+      if (typeof message !== "string" || !message.trim()) {
+        res.status(400).json({ error: "Message is required" });
+        return;
+      }
+      if (message.length > 2000) {
+        res.status(400).json({ error: "Message is too long" });
+        return;
+      }
+
+      if (!ai) {
+        res.json({ text: getSmartArabicFallbackAnswer(message) });
+        return;
+      }
+
+      const systemInstruction =
+        "أنت مساعد الدعم الفني الذكي ورقيب الأعمال ونقاط البيع الرسمي لنظام برق كاشير (Barq Cashier الذكي). " +
+        "هدفك مساعدة الكاشير وأصحاب المتاجر في كيفية استخدام البرنامج لحل أي مشكلة تتعلق بالمبيعات، إضافة المنتجات، إدارة الموظفين، البصمة، تسجيل الحسابات، أو إدارة الديون. " +
+        "أجب بلباقة ولطف باللغة العربية المناسبة والمفهومة، وحافظ على الحيوية والتشجيع المستمر. يمكنك الرجوع إلى مميزات البرنامج: الفواتير، التقارير المالية الذكية، الباركود بالكاميرا، تجميد المتاجر، الحسابات والرواتب، وفاتورة الضريبة.";
+
+      // Keep the last few turns of the conversation (if the client sends them)
+      const contents: any[] = [];
+      if (Array.isArray(history)) {
+        for (const h of history.slice(-10)) {
+          const text = String(h?.text ?? h?.content ?? h?.message ?? "").slice(0, 2000);
+          if (!text.trim()) continue;
+          contents.push({ role: h?.role === "user" ? "user" : "model", parts: [{ text }] });
+        }
+      }
+      contents.push({ role: "user", parts: [{ text: message }] });
+
+      const response = await ai.models.generateContent({
+        model: process.env.GEMINI_MODEL || "gemini-3.5-flash",
+        contents,
+        config: {
+          systemInstruction,
+          temperature: 0.7
+        }
+      });
+
+      res.json({ text: response.text });
+    } catch (error: any) {
+      console.warn("Gemini call failed, routing to local support engine:", error?.message || error);
+      const localResponseText = getSmartArabicFallbackAnswer(typeof message === "string" ? message : "");
+      res.json({
+        text: localResponseText + "\n\n*(ملاحظة: تم تقديم هذه الإجابة الإرشادية فورياً من الدعم الفني المحلي المدمج)*"
+      });
+    }
+  });
+
+  /* ---------- 2. Support requests (stored for the admin; email is NOT sent from here) ---------- */
+  app.post("/api/send-email", rateLimit("support", 5, 60 * 60 * 1000), (req: Request, res: Response) => {
+    try {
+      const { customerEmail, customerPhone, message, storeName } = req.body || {};
+      if (typeof message !== "string" || !message.trim() || message.length > 4000) {
+        res.status(400).json({ error: "Message is required (max 4000 characters)" });
+        return;
+      }
+
+      const list = readJsonFile<any[]>(SUPPORT_DB_PATH, []);
+      const entry = {
+        id: crypto.randomUUID(),
+        at: new Date().toISOString(),
+        customerEmail: String(customerEmail || "").slice(0, 200),
+        customerPhone: String(customerPhone || "").slice(0, 40),
+        storeName: String(storeName || "").slice(0, 200),
+        message: message.trim()
+      };
+      list.unshift(entry);
+      writeJsonAtomic(SUPPORT_DB_PATH, list.slice(0, 500));
+
+      console.log(`[SUPPORT] New request ${entry.id} from store "${entry.storeName}"`);
+      res.json({
+        success: true,
+        message: "تم استلام طلب الدعم والمتطلبات وتسجيله لدى الإدارة، وسيتم التواصل معك قريباً.",
+        details: {
+          to: SUPPORT_EMAIL || "support-inbox",
+          from: entry.customerEmail || "support@nexuspos.com",
+          subject: `متطلبات الدعم الفني لمتجر Nexus: ${entry.storeName}`,
+          body: entry.message
+        }
+      });
+    } catch (error: any) {
+      console.error("Error saving support request:", error);
+      res.status(500).json({ error: "Failed to register request" });
+    }
+  });
+
+  app.get("/api/admin/support-requests", requireAdmin, (req: Request, res: Response) => {
+    try {
+      res.json({ success: true, requests: readJsonFile<any[]>(SUPPORT_DB_PATH, []) });
+    } catch (err: any) {
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  /* ---------- 3. SMS verification gateway (Taqnyat, Unifonic, Twilio) ---------- */
+  app.post(
+    "/api/send-sms",
+    rateLimit("sms-ip", 10, 10 * 60 * 1000),
+    rateLimit("sms-phone", 3, 10 * 60 * 1000, (req) => normalizePhone(req.body?.phone) || req.ip || "unknown"),
+    async (req: Request, res: Response) => {
+      try {
+        const { phone, code, isRegistration } = req.body || {};
+        if (!phone || !code) {
+          res.status(400).json({ error: "Phone number and Code are required" });
+          return;
+        }
+        if (!/^\d{4,8}$/.test(String(code))) {
+          res.status(400).json({ error: "Invalid code format" });
+          return;
+        }
+
+        const formattedPhone = toInternationalPhone(String(phone));
+        if (formattedPhone.length < 9 || formattedPhone.length > 15) {
+          res.status(400).json({ error: "Invalid phone number" });
+          return;
+        }
+
+        const taqnyatKey = process.env.TAQNYAT_API_KEY;
+        const taqnyatSender = process.env.TAQNYAT_SENDER;
+        const unifonicSid = process.env.UNIFONIC_APP_SID;
+        const unifonicSender = process.env.UNIFONIC_SENDER;
+        const twilioSid = process.env.TWILIO_ACCOUNT_SID;
+        const twilioToken = process.env.TWILIO_AUTH_TOKEN;
+        const twilioSender = process.env.TWILIO_SENDER_OR_NUMBER;
+
+        const messageText = isRegistration
+          ? `رمز التفعيل لمتجرك الجديد هو: ${code} \nشكراً لانضمامك إلى برق كاشير BARQ_CASHIER.`
+          : `رمز الدخول السريع لنظام برق كاشير BARQ_CASHIER هو: ${code}`;
+
+        let gatewayUsed = "simulated";
+        let gatewayResponse: any = null;
+        let gatewayOk = true;
+
+        const parseBody = async (r: any) => {
+          try {
+            return await r.json();
+          } catch {
+            return null;
+          }
+        };
+
+        if (taqnyatKey && taqnyatSender) {
+          gatewayUsed = "taqnyat";
+          const response = await fetch("https://api.taqnyat.sa/v1/messages", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${taqnyatKey}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ recipients: [formattedPhone], sender: taqnyatSender, body: messageText })
+          });
+          gatewayOk = response.ok;
+          gatewayResponse = await parseBody(response);
+        } else if (unifonicSid && unifonicSender) {
+          gatewayUsed = "unifonic";
+          const response = await fetch("https://api.unifonic.com/rest/SMS/messages", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ AppSid: unifonicSid, SenderID: unifonicSender, Recipient: formattedPhone, Body: messageText })
+          });
+          gatewayOk = response.ok;
+          gatewayResponse = await parseBody(response);
+        } else if (twilioSid && twilioToken && twilioSender) {
+          gatewayUsed = "twilio";
+          const authHeader = "Basic " + Buffer.from(`${twilioSid}:${twilioToken}`).toString("base64");
+          const twilioTo = formattedPhone.startsWith("+") ? formattedPhone : "+" + formattedPhone;
+          const twilioBody = new URLSearchParams();
+          twilioBody.append("To", twilioTo);
+          twilioBody.append("From", twilioSender);
+          twilioBody.append("Body", messageText);
+
+          const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${twilioSid}/Messages.json`, {
+            method: "POST",
+            headers: { Authorization: authHeader, "Content-Type": "application/x-www-form-urlencoded" },
+            body: twilioBody.toString()
+          });
+          gatewayOk = response.ok;
+          gatewayResponse = await parseBody(response);
+        }
+
+        // The OTP itself is never logged
+        console.log(`SMS OTP request processed. Gateway: ${gatewayUsed}, To: ${formattedPhone}, ok: ${gatewayOk}`);
+
+        if (!gatewayOk) {
+          res.status(502).json({ success: false, error: "فشل إرسال الرسالة من بوابة الـ SMS", gateway: gatewayUsed });
+          return;
+        }
+
+        res.json({
+          success: true,
+          gateway: gatewayUsed,
+          phone: formattedPhone,
+          // The code is echoed back ONLY in development simulation (never in production)
+          ...(gatewayUsed === "simulated" && !IS_PROD ? { code } : {}),
+          message:
+            gatewayUsed === "simulated"
+              ? "تمت المحاكاة بنجاح لعدم وجود مفاتيح ربط بملف .env. لربطه حقيقياً يرجى إعداد مفاتيح Taqnyat أو Unifonic أو Twilio."
+              : `تم إرسال كود التحقق بنجاح لعنوان الجوال ${formattedPhone} عبر بوابة ${gatewayUsed}!`
+        });
+      } catch (error: any) {
+        console.error("SMS Dispatch API Error:", error?.message || error);
+        res.status(500).json({ error: "Internal gateway delivery failed" });
+      }
+    }
+  );
+
+  /* ---------- 3.5 Authentication & multi-tenant sync ---------- */
+
+  app.post("/api/auth/register", rateLimit("register", 10, 60 * 60 * 1000), (req: Request, res: Response) => {
+    try {
+      const { phone, email, code, storeName, storeType } = req.body || {};
+      const cleanPhone = normalizePhone(phone);
+
+      if (cleanPhone.length < 8 || cleanPhone.length > 15) {
+        res.status(400).json({ error: "رقم الجوال المدخل غير صالح أو فارغ" });
+        return;
+      }
+      if (typeof code !== "string" || code.trim().length < 4 || code.length > 100) {
+        res.status(400).json({ error: "Missing required registration parameters" });
+        return;
+      }
+
+      const db = loadServerAccounts();
+      const masterTier = detectMasterTier(code);
+      const key = findAccountKey(db, cleanPhone);
+
+      if (key) {
+        // Existing store: only its owner (password) or a valid license code may touch it
+        const acc = db[key];
+        const passwordOk = checkPassword(code, acc.codeHash);
+        const licenseOk = masterTier === "lifetime" || masterTier === "yearly";
+
+        if (!passwordOk && !licenseOk) {
+          res.status(409).json({ error: "هذا الرقم مسجل مسبقاً. سجّل الدخول بكلمة المرور الخاصة بك." });
+          return;
+        }
+
+        if (passwordOk) {
+          if (storeName) acc.storeName = String(storeName).slice(0, 200);
+          if (storeType) acc.storeType = String(storeType).slice(0, 200);
+          if (email) acc.email = String(email).trim().toLowerCase().slice(0, 200);
+        }
+        if (masterTier === "lifetime") applyLifetime(acc);
+        else if (masterTier === "yearly") applyYearly(acc);
+
+        db[key] = acc;
+        saveServerAccounts(db);
+        console.log(`[DB] Updated merchant tenant ${key}.`);
+        res.json({ success: true, account: publicAccount(acc, { token: sessionFor(acc) }), token: sessionFor(acc) });
+        return;
+      }
+
+      const newAccount = createAccount(cleanPhone, {
+        password: code,
+        email,
+        storeName: storeName ? String(storeName).slice(0, 200) : undefined,
+        storeType: storeType ? String(storeType).slice(0, 200) : undefined
+      });
+      if (masterTier === "lifetime") applyLifetime(newAccount);
+      else if (masterTier === "yearly") applyYearly(newAccount);
+
+      db[cleanPhone] = newAccount;
+      saveServerAccounts(db);
+
+      console.log(`[DB] Registered new merchant ${cleanPhone}. Status: ${computeSubscription(newAccount).status}`);
+      const token = sessionFor(newAccount);
+      res.json({ success: true, account: publicAccount(newAccount, { token }), token });
+    } catch (err: any) {
+      console.error("Register Router Error:", err);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  app.post(
+    "/api/auth/login",
+    rateLimit("login-ip", 30, 15 * 60 * 1000),
+    rateLimit("login-id", 8, 15 * 60 * 1000, (req) => `${req.ip}:${String(req.body?.identifier || "").toLowerCase().slice(0, 80)}`),
+    (req: Request, res: Response) => {
+      try {
+        const { identifier, password } = req.body || {};
+        if (typeof identifier !== "string" || typeof password !== "string" || !identifier.trim() || !password) {
+          res.status(400).json({ error: "identifier and password are required" });
+          return;
+        }
+
+        const db = loadServerAccounts();
+        const masterTier = detectMasterTier(password);
+        const key = findAccountKey(db, identifier);
+
+        if (key) {
+          const acc = db[key];
+          const passwordOk = checkPassword(password, acc.codeHash);
+          const licenseOk = masterTier === "lifetime" || masterTier === "yearly";
+
+          if (!passwordOk && !licenseOk) {
+            res.status(401).json({ error: "كلمة المرور خاطئة" });
+            return;
+          }
+
+          if (masterTier === "lifetime") {
+            applyLifetime(acc);
+            db[key] = acc;
+            saveServerAccounts(db);
+            console.log(`[LICENSE] Tenant ${key} activated LIFETIME via master code.`);
+          } else if (masterTier === "yearly") {
+            applyYearly(acc);
+            db[key] = acc;
+            saveServerAccounts(db);
+            console.log(`[LICENSE] Tenant ${key} activated YEARLY via master code.`);
+          }
+
+          const token = sessionFor(acc);
+          res.json({ success: true, account: publicAccount(acc, { token }), token });
+          return;
+        }
+
+        // Unknown phone + a valid master/trial code => create the store once
+        const cleanPhone = normalizePhone(identifier);
+        if (masterTier && cleanPhone.length >= 8 && cleanPhone.length <= 15) {
+          const acc = createAccount(cleanPhone, { password });
+          if (masterTier === "lifetime") applyLifetime(acc);
+          else if (masterTier === "yearly") applyYearly(acc);
+          db[cleanPhone] = acc;
+          saveServerAccounts(db);
+          console.log(`[LICENSE] Auto-registered ${cleanPhone} with ${masterTier} code.`);
+          const token = sessionFor(acc);
+          res.json({ success: true, account: publicAccount(acc, { token }), token });
+          return;
+        }
+
+        res.status(400).json({ error: "الحساب غير مسجل أو كلمة المرور غير صحيحة" });
+      } catch (err: any) {
+        console.error("Login Router Error:", err);
+        res.status(500).json({ error: "Internal server error" });
+      }
+    }
+  );
+
+  app.post("/api/auth/sync", rateLimit("sync", 120, 10 * 60 * 1000), (req: Request, res: Response) => {
+    try {
+      const { tenantId } = req.body || {};
+      if (!tenantId) {
+        res.status(400).json({ error: "tenantId is required" });
+        return;
+      }
+
+      const db = loadServerAccounts();
+      const key = findAccountKey(db, String(tenantId));
+      if (!key) {
+        res.status(400).json({ error: "Tenant not found" });
+        return;
+      }
+
+      const acc = db[key];
+      // Full data only for the owner (valid token) or an admin; everyone else gets the minimal subscription view
+      const payload = verifyToken(getBearer(req));
+      const isOwner = !!payload && (payload.role === "admin" || payload.sub === String(acc.tenantId || acc.phone));
+
+      res.json({ success: true, account: isOwner ? publicAccount(acc) : minimalAccount(acc) });
+    } catch (err: any) {
+      console.error("Sync Router Error:", err);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  /* ---------- Admin: accounts ---------- */
+
+  const listAccountsHandler = (req: Request, res: Response) => {
+    try {
+      const db = loadServerAccounts();
+      const out: Record<string, any> = {};
+      for (const k of Object.keys(db)) out[k] = publicAccount(db[k]);
+      res.json({ success: true, accounts: out });
+    } catch (err: any) {
+      console.error("Fetch All Accounts Error:", err);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  };
+  app.get("/api/auth/all-accounts", requireAdmin, listAccountsHandler);
+  app.post("/api/auth/all-accounts", requireAdmin, listAccountsHandler);
+
+  const BLOCKED_ACCOUNT_FIELDS = new Set(["__proto__", "constructor", "prototype", "code", "codeHash", "role"]);
+
+  app.post("/api/auth/update-accounts", requireAdmin, (req: Request, res: Response) => {
+    try {
+      const { accounts } = req.body || {};
+      if (!accounts || typeof accounts !== "object" || Array.isArray(accounts)) {
+        res.status(400).json({ error: "accounts object is required" });
+        return;
+      }
+
+      const db = loadServerAccounts();
+      for (const [phone, patch] of Object.entries<any>(accounts)) {
+        const k = normalizePhone(phone);
+        if (!/^\d{4,15}$/.test(k) || !patch || typeof patch !== "object") continue;
+
+        const clean: Record<string, any> = {};
+        for (const [field, value] of Object.entries(patch)) {
+          if (BLOCKED_ACCOUNT_FIELDS.has(field)) continue;
+          clean[field] = value;
+        }
+
+        const target = hasOwn(db, k) ? k : findAccountKey(db, k) || k;
+        db[target] = { ...(db[target] || { phone: k, tenantId: k }), ...clean };
+        if (typeof patch.code === "string" && patch.code.trim().length >= 4) {
+          db[target].codeHash = hashSecret(patch.code.trim());
+        }
+      }
+
+      saveServerAccounts(db);
+      console.log("[ADMIN] Server accounts synchronized.");
+      const out: Record<string, any> = {};
+      for (const k of Object.keys(db)) out[k] = publicAccount(db[k]);
+      res.json({ success: true, accounts: out });
+    } catch (err: any) {
+      console.error("Update Accounts Server Error:", err);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  app.post("/api/auth/delete-account", requireAdmin, (req: Request, res: Response) => {
+    try {
+      const { phone } = req.body || {};
+      if (!phone) {
+        res.status(400).json({ error: "phone in request is required" });
+        return;
+      }
+
+      const db = loadServerAccounts();
+      const key = findAccountKey(db, phone);
+      if (!key) {
+        res.status(400).json({ error: "Merchant registry not found on server" });
+        return;
+      }
+      if (db[key].role === "admin") {
+        res.status(400).json({ error: "The admin account cannot be deleted" });
+        return;
+      }
+
+      console.log(`[ADMIN] Removing merchant ${key}`);
+      delete db[key];
+      saveServerAccounts(db);
+      res.json({ success: true, message: "Account deleted from server registry" });
+    } catch (err: any) {
+      console.error("Delete Account Server Error:", err);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  /* ---------- 3.9 Admin: licenses ---------- */
+
+  app.get("/api/admin/licenses", requireAdmin, (req: Request, res: Response) => {
+    try {
+      res.json({ success: true, licenses: loadServerLicenses() });
+    } catch (err: any) {
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/licenses/create", requireAdmin, (req: Request, res: Response) => {
+    try {
+      const lic = req.body;
+      if (!lic || typeof lic.code !== "string" || !lic.code.trim()) {
+        res.status(400).json({ error: "License object with code is required" });
+        return;
+      }
+      lic.code = lic.code.trim().toUpperCase();
+
+      const list = loadServerLicenses();
+      const idx = list.findIndex((x) => String(x.code).trim().toUpperCase() === lic.code);
+      if (idx >= 0) list[idx] = { ...list[idx], ...lic };
+      else list.unshift(lic);
+
+      saveServerLicenses(list);
+      console.log(`[LICENSE] Created license ${lic.code} (${lic.duration})`);
+      res.json({ success: true, license: lic });
+    } catch (err: any) {
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  // Redeem a license code from a store (the code MUST exist and be unused)
+  app.post("/api/admin/licenses/redeem", rateLimit("redeem", 10, 15 * 60 * 1000), (req: Request, res: Response) => {
+    try {
+      const { code, phone, storeName } = req.body || {};
+      if (typeof code !== "string" || !code.trim()) {
+        res.status(400).json({ error: "code is required" });
+        return;
+      }
+      if (!phone) {
+        res.status(400).json({ error: "phone is required" });
+        return;
+      }
+
+      const cleanCode = code.trim().toUpperCase();
+      const list = loadServerLicenses();
+      const lic = list.find((x) => String(x.code).trim().toUpperCase() === cleanCode);
+
+      if (!lic) {
+        res.status(404).json({ error: "كود الترخيص غير صحيح" });
+        return;
+      }
+      if (lic.status === "redeemed") {
+        res.status(409).json({ error: "تم استخدام كود الترخيص هذا مسبقاً" });
+        return;
+      }
+
+      const db = loadServerAccounts();
+      const key = findAccountKey(db, phone);
+      if (!key) {
+        res.status(404).json({ error: "المتجر غير مسجل" });
+        return;
+      }
+
+      const isLifetime = lic.duration === "lifetime" || lic.durationDays === 0;
+      const durationMs = isLifetime ? LIFETIME_MS : YEAR_MS;
+      const tier = isLifetime ? "lifetime" : "yearly";
+
+      if (isLifetime) applyLifetime(db[key]);
+      else {
+        db[key].tier = "free"; // force a fresh yearly period for a redeemed license
+        applyYearly(db[key]);
+      }
+      db[key].suspended = false;
+
+      lic.status = "redeemed";
+      lic.redeemedAt = new Date().toISOString();
+      lic.redeemedByPhone = String(phone);
+      lic.redeemedByStoreName = storeName || db[key].storeName || `متجر ${phone}`;
+
+      saveServerAccounts(db);
+      saveServerLicenses(list);
+
+      console.log(`[LICENSE REDEEMED] Code ${cleanCode} redeemed by ${key} (${tier}).`);
+      res.json({
+        success: true,
+        durationMs,
+        isLifetime,
+        tier,
+        message: isLifetime ? "تم تفعيل الترخيص مدى الحياة للأبد!" : "تم تفعيل الترخيص السنوي بنجاح!"
+      });
+    } catch (err: any) {
+      console.error("Redeem error:", err);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  // One-click lifetime unlock from the master store
+  app.post("/api/admin/stores/unlock-lifetime", requireAdmin, (req: Request, res: Response) => {
+    try {
+      const { phone, newCode } = req.body || {};
+      const cleanPhone = normalizePhone(phone);
+      if (cleanPhone.length < 4 || cleanPhone.length > 15) {
+        res.status(400).json({ error: "phone is required" });
+        return;
+      }
+
+      const db = loadServerAccounts();
+      const key = findAccountKey(db, cleanPhone) || cleanPhone;
+
+      if (!db[key]) {
+        db[key] = createAccount(cleanPhone, {
+          password: typeof newCode === "string" && newCode.trim().length >= 4 ? newCode : crypto.randomBytes(6).toString("hex")
+        });
+      } else if (typeof newCode === "string" && newCode.trim().length >= 4) {
+        db[key].codeHash = hashSecret(newCode.trim());
+      }
+
+      applyLifetime(db[key]);
+      db[key].suspended = false;
+
+      saveServerAccounts(db);
+      console.log(`[ADMIN] Store ${key} unlocked for LIFETIME.`);
+      res.json({ success: true, account: publicAccount(db[key]) });
+    } catch (err: any) {
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  /* ---------- Stripe payments ---------- */
+
+  // PaymentIntent: the amount is ALWAYS computed here from the plan, never trusted from the client
+  app.post(
+    ["/api/stripe/create-payment-intent", "/api/stripe/create-payment-intent/"],
+    rateLimit("pay-intent", 20, 10 * 60 * 1000),
+    async (req: Request, res: Response) => {
+      try {
+        const { amountSar, planId, tenantId } = req.body || {};
+        if (!tenantId || !planId) {
+          res.status(400).json({ error: "planId and tenantId are required" });
+          return;
+        }
+
+        const plan = hasOwn(PLANS, String(planId)) ? PLANS[String(planId)] : null;
+        if (!plan) {
+          res.status(400).json({ error: "Plan not found" });
+          return;
+        }
+
+        const db = loadServerAccounts();
+        const exists = Object.keys(db).some((k) => db[k].tenantId === String(tenantId));
+        if (!exists) {
+          res.status(404).json({ error: "Tenant not found" });
+          return;
+        }
+
+        const serverAmountSar = plan.priceSar;
+        if (amountSar !== undefined && Math.abs(Number(amountSar) - serverAmountSar) > serverAmountSar * 0.01) {
+          console.warn(`[PAYMENT] Client amount ${amountSar} SAR differs from server price ${serverAmountSar} SAR for plan ${planId}. Using the server price.`);
+        }
+        const amountInCents = Math.round(serverAmountSar * 100);
+
+        const stripe = getStripeClient();
+        if (!stripe && !SANDBOX_ENABLED) {
+          res.status(503).json({ error: "Payment gateway is not configured" });
+          return;
+        }
+
+        let clientSecret = `pi_mock_${crypto.randomBytes(5).toString("hex")}_secret_${crypto.randomBytes(8).toString("hex")}`;
+        let intentId = `pi_mock_${crypto.randomBytes(5).toString("hex")}`;
+
+        if (stripe) {
+          const paymentIntent = await stripe.paymentIntents.create({
+            amount: amountInCents,
+            currency: "sar",
+            metadata: { planId: String(planId), tenantId: String(tenantId), originalAmountSar: String(serverAmountSar) },
+            payment_method_types: ["card"]
+          });
+          clientSecret = paymentIntent.client_secret || clientSecret;
+          intentId = paymentIntent.id;
+          console.log(`Generated Stripe PaymentIntent: ${intentId}`);
+        } else {
+          console.log("Using mock PaymentIntent (sandbox, no Stripe key).");
+        }
+
+        res.json({
+          success: true,
+          clientSecret,
+          paymentIntentId: intentId,
+          amountInCents,
+          currency: "sar",
+          gatewayMode: stripe ? "live" : "sandbox-emulated"
+        });
+      } catch (error: any) {
+        console.error("PaymentIntent Creation Error:", error?.message || error);
+        res.status(500).json({ error: "Failed to create PaymentIntent" });
+      }
+    }
+  );
+
+  // Hosted Stripe Checkout
+  app.post("/api/stripe/create-checkout-session", rateLimit("pay-checkout", 20, 10 * 60 * 1000), async (req: Request, res: Response) => {
+    try {
+      const { planId, tenantId } = req.body || {};
+      if (!planId || !tenantId) {
+        res.status(400).json({ error: "planId and tenantId are required" });
+        return;
+      }
+
+      const planConfig = hasOwn(PLANS, String(planId)) ? PLANS[String(planId)] : null;
+      if (!planConfig) {
+        res.status(400).json({ error: "Plan not found" });
+        return;
+      }
+
+      const appUrl =
+        process.env.APP_URL && process.env.APP_URL !== "MY_APP_URL"
+          ? process.env.APP_URL
+          : req.headers.origin || req.headers.referer || "http://localhost:3000";
+
+      const stripe = getStripeClient();
+
+      if (!stripe) {
+        if (!SANDBOX_ENABLED) {
+          res.status(503).json({ error: "Payment gateway is not configured" });
+          return;
+        }
+        console.log("[SANDBOX] Generating local success redirect for sandbox activation");
+        res.json({
+          url: `${appUrl}/?stripe_success=true&session_id=mock_session_sandbox&tenant_id=${encodeURIComponent(String(tenantId))}&plan_id=${encodeURIComponent(String(planId))}&is_yearly=${planId === "yearly"}`
+        });
+        return;
+      }
+
+      const session = await stripe.checkout.sessions.create({
+        payment_method_types: ["card"],
+        metadata: { tenantId: String(tenantId), planId: String(planId) },
+        line_items: [
+          {
+            price_data: {
+              currency: "usd",
+              product_data: {
+                name: `نظام نيكسوس كاشير - ${planConfig.name}`,
+                description: `باقة الاشتراك (${planConfig.billingPeriod}) لمتجر ${tenantId}. تمنحك إمكانية الوصول الكامل لكل ميزات المنظومة المتوافقة مع متطلبات هيئة الزكاة والضريبة والجمارك (ZATCA).`
+              },
+              unit_amount: Math.round(planConfig.priceUsd * 100)
+            },
+            quantity: 1
+          }
+        ],
+        mode: "payment",
+        success_url: `${appUrl}/?stripe_success=true&session_id={CHECKOUT_SESSION_ID}&tenant_id=${encodeURIComponent(String(tenantId))}&plan_id=${encodeURIComponent(String(planId))}&is_yearly=${planId === "yearly"}`,
+        cancel_url: `${appUrl}/?stripe_cancel=true`
+      });
+
+      res.json({ url: session.url });
+    } catch (error: any) {
+      console.error("Stripe Checkout Session Creation Failed:", error?.message || error);
+      res.status(500).json({ error: "Failed to initialize checkout gateway" });
+    }
+  });
+
+  // Verify checkout completion
+  app.get("/api/stripe/verify-session", rateLimit("pay-verify", 60, 10 * 60 * 1000), async (req: Request, res: Response) => {
+    try {
+      const sessionId = req.query.session_id as string;
+      const queryTenantId = req.query.tenant_id as string;
+      const queryPlanId = (req.query.plan_id as string) || "monthly";
+
+      if (!sessionId) {
+        res.status(400).json({ error: "session_id query parameter is required" });
+        return;
+      }
+
+      // Fake sessions are accepted ONLY in sandbox/dev mode
+      if (sessionId === "mock_session_sandbox") {
+        if (!SANDBOX_ENABLED) {
+          res.status(403).json({ error: "Sandbox payments are disabled" });
+          return;
+        }
+        const tenantId = queryTenantId || "nexus_shop";
+        const acc = activateTenant(tenantId, queryPlanId);
+        console.log(`[SANDBOX VERIFY] Tenant ${tenantId} ${acc ? "activated" : "not found"}.`);
+        res.json({ success: true, status: "paid", message: "Payment successfully validated!" });
+        return;
+      }
+
+      const stripe = getStripeClient();
+      if (!stripe) {
+        res.status(503).json({ error: "Payment gateway is not configured" });
+        return;
+      }
+
+      const session = await stripe.checkout.sessions.retrieve(sessionId);
+
+      if (session.payment_status === "paid") {
+        // Tenant / plan are taken ONLY from the verified Stripe session (never from the URL)
+        const tenantId = session.metadata?.tenantId || session.metadata?.tenant_id;
+        const planId = session.metadata?.planId || session.metadata?.plan_id || "monthly";
+
+        if (tenantId && markPaymentProcessed(session.id)) {
+          const acc = activateTenant(tenantId, planId);
+          console.log(`[VERIFY] Tenant ${tenantId} ${acc ? "promoted to active" : "not found"} (${planId}).`);
+        }
+
+        res.json({ success: true, status: "paid", message: "Payment successfully validated!" });
+      } else {
+        res.json({
+          success: false,
+          status: session.payment_status,
+          message: "This payment checkout session hasn't been completed or paid yet."
+        });
+      }
+    } catch (error: any) {
+      console.error("Stripe Payment Verification Failed:", error?.message || error);
+      res.status(500).json({ error: "Gateway retrieval rejected" });
+    }
+  });
+
+  // Manual / sandbox activation.
+  //  - Admin: always allowed.
+  //  - With a real succeeded PaymentIntent id: verified against Stripe.
+  //  - Without any of these: only in sandbox/dev mode.
+  app.post(["/api/stripe/activate-local", "/api/stripe/activate-local/"], rateLimit("activate", 20, 10 * 60 * 1000), async (req: Request, res: Response) => {
+    try {
+      const { tenantId, planId, paymentIntentId } = req.body || {};
+      if (!tenantId) {
+        res.status(400).json({ error: "tenantId is required" });
+        return;
+      }
+
+      let allowed = false;
+      let plan = hasOwn(PLANS, String(planId)) ? String(planId) : "monthly";
+
+      if (isAdminRequest(req)) {
+        allowed = true;
+      } else if (typeof paymentIntentId === "string" && paymentIntentId.startsWith("pi_") && !paymentIntentId.startsWith("pi_mock_")) {
+        const stripe = getStripeClient();
+        if (stripe) {
+          const pi = await stripe.paymentIntents.retrieve(paymentIntentId);
+          if (pi.status === "succeeded" && pi.metadata?.tenantId === String(tenantId)) {
+            plan = hasOwn(PLANS, String(pi.metadata?.planId)) ? String(pi.metadata.planId) : plan;
+            if (!markPaymentProcessed(pi.id)) {
+              const db = loadServerAccounts();
+              const key = Object.keys(db).find((k) => db[k].tenantId === String(tenantId));
+              res.json({ success: true, account: key ? publicAccount(db[key]) : null, duplicate: true });
+              return;
+            }
+            allowed = true;
+          }
+        }
+      } else if (SANDBOX_ENABLED) {
+        allowed = true;
+      }
+
+      if (!allowed) {
+        res.status(403).json({ error: "Activation not permitted" });
+        return;
+      }
+
+      const acc = activateTenant(String(tenantId), plan);
+      if (!acc) {
+        res.status(400).json({ error: "Tenant not matching server files" });
+        return;
+      }
+      console.log(`[ACTIVATION] Tenant ${tenantId} activated (${plan}).`);
+      res.json({ success: true, account: publicAccount(acc) });
+    } catch (err: any) {
+      console.error("[ACTIVATION ERROR]", err?.message || err);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  /* ---------- 5. Over-selling prevention / stock gate ---------- */
+  app.post("/api/cart/add", (req: Request, res: Response) => {
+    try {
+      const { productName, stockQty, requestedQty, allowNegStock } = req.body || {};
+
+      const stock = Number(stockQty || 0);
+      const reqQty = Number(requestedQty || 1);
+
+      if (!allowNegStock && stock <= 0) {
+        res.status(400).json({
+          allowed: false,
+          messageAr: `⚠️ عذراً! لا يمكن إضافة المنتج '${productName}' إلى السلة بسبب نفاد كمية المخزون بالكامل (المخزون الحالي: 0).`,
+          messageEn: `Sorry, product '${productName}' cannot be added with 0 stock.`
+        });
+        return;
+      }
+
+      if (!allowNegStock && reqQty > stock) {
+        res.status(400).json({
+          allowed: false,
+          messageAr: `⚠️ التجاوز ممنوع! الكمية المطلوبة الكلية (${reqQty}) تفوق الكمية المتاحة حالياً بالمستودع (${stock}) لـ '${productName}'.`,
+          messageEn: `Requested quantity exceeds available warehouse shelf stock for '${productName}'.`
+        });
+        return;
+      }
+
+      res.json({
+        allowed: true,
+        messageAr: "تم التحقق الأمني من توفر المخزون بنجاح",
+        messageEn: "Stock clearance validation successful"
+      });
+    } catch (error: any) {
+      console.error("Cart addition stock check endpoint error:", error);
+      res.status(500).json({ error: "Failed to validate stock" });
+    }
+  });
+
+  // Unknown /api routes must return JSON 404 (not the SPA page)
+  app.use("/api", (req: Request, res: Response) => {
+    res.status(404).json({ error: "Not found" });
+  });
+
+  // JSON body parse errors etc.
+  app.use((err: any, req: Request, res: Response, next: NextFunction) => {
+    if (err && (err.type === "entity.parse.failed" || err.status === 400)) {
+      res.status(400).json({ error: "Invalid request body" });
+      return;
+    }
+    if (err && err.type === "entity.too.large") {
+      res.status(413).json({ error: "Request body too large" });
+      return;
+    }
+    console.error("Unhandled server error:", err);
+    res.status(500).json({ error: "Internal server error" });
+  });
+
+  /* ---------- Vite / static ---------- */
+  if (!IS_PROD) {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa"
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), "dist");
+    app.use(express.static(distPath));
+    // Works on both Express 4 and 5 (no "*" route pattern)
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (req.method !== "GET") return next();
+      res.sendFile(path.join(distPath, "index.html"));
+    });
+  }
+
+  migrateLegacyAccounts();
+  ensureSuperAdmin();
+
+  if (MASTER_LIFETIME.size + MASTER_YEARLY.size + MASTER_TRIAL.size === 0) {
+    console.warn("[SECURITY] No MASTER_CODES_* are set: license/trial master codes are disabled.");
+  }
+  if (IS_PROD && !getStripeClient()) {
+    console.warn("[PAYMENTS] STRIPE_SECRET_KEY is missing: online payments are disabled in production.");
+  }
+
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+  });
+}
+
+startServer();

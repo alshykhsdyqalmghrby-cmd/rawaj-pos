@@ -353,11 +353,11 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
       {/* Dynamic Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shrink-0 text-right">
         <div>
-          <h2 className="text-xl font-black bg-gradient-to-l from-white to-neutral-250 bg-clip-text text-transparent flex items-center gap-2">
+          <h2 className="text-xl font-black bg-gradient-to-l from-white to-slate-500 bg-clip-text text-transparent flex items-center gap-2">
             <Landmark className="text-brand-primary" size={24} />
             <span>{currentLang === "ar" ? "مركز التدفقات والمدفوعات الذكي والمصروفات" : "Unified Payments & Outflows HUB"}</span>
           </h2>
-          <p className="text-[11px] text-neutral-500 mt-1">المكتب الذكي الموحد لدمج عهد النفقات، رواتب الموظفين، وأقساط فواتير الموردين المتزامنة مع السيرفر السحابي</p>
+          <p className="text-[11px] text-slate-500 mt-1">المكتب الذكي الموحد لدمج عهد النفقات، رواتب الموظفين، وأقساط فواتير الموردين المتزامنة مع السيرفر السحابي</p>
         </div>
 
         {/* Floating Quick and Smart Actions */}
@@ -365,7 +365,7 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
           {onNavigate && (
             <button
               onClick={() => onNavigate("pos")}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-neutral-900 hover:bg-neutral-850 border border-neutral-850 rounded-xl text-xs text-neutral-350 cursor-pointer transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-xl text-xs text-slate-600 cursor-pointer transition-all active:scale-95"
             >
               {currentLang === "ar" ? <ArrowRight size={14} /> : <ArrowLeft size={14} />}
               <span>{currentLang === "ar" ? "الرجوع للرئيسية" : "Back to Home"}</span>
@@ -397,10 +397,10 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
       </div>
 
       {/* Modern Horizontal Navigation Tabs */}
-      <div className="bg-neutral-950 p-1.5 rounded-2xl flex items-center border border-neutral-900 gap-1 shrink-0">
+      <div className="bg-white p-1.5 rounded-2xl flex items-center border border-slate-200 gap-1 shrink-0">
         <button
           onClick={() => setActiveTab("ai_insights")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all ${activeTab === "ai_insights" ? "bg-bg-card border border-neutral-800 text-white shadow-lg" : "text-neutral-500 hover:text-neutral-300"}`}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all ${activeTab === "ai_insights" ? "bg-bg-card border border-slate-200 text-slate-800 shadow-lg" : "text-slate-500 hover:text-slate-600"}`}
         >
           <Brain size={14} className={activeTab === "ai_insights" ? "text-brand-primary" : "text-neutral-500"} />
           <span>{currentLang === "ar" ? "تحليلات التنبؤ والذكاء المالي الآلي" : "AI Forecast & Insights"}</span>
@@ -408,7 +408,7 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
 
         <button
           onClick={() => setActiveTab("expenses")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all ${activeTab === "expenses" ? "bg-bg-card border border-neutral-800 text-white shadow-lg" : "text-neutral-500 hover:text-neutral-300"}`}
+          className={`hidden items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all ${activeTab === "expenses" ? "bg-bg-card border border-slate-200 text-slate-800 shadow-lg" : "text-slate-500 hover:text-slate-600"}`}
         >
           <ArrowDownRight size={14} className={activeTab === "expenses" ? "text-brand-coral" : "text-neutral-500"} />
           <span>{currentLang === "ar" ? "سجل ومصروفات المحل والعهدة والسكن" : "Store Expenses Ledger"}</span>
@@ -416,7 +416,7 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
 
         <button
           onClick={() => setActiveTab("supplier_payments")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all ${activeTab === "supplier_payments" ? "bg-bg-card border border-neutral-800 text-white shadow-lg" : "text-neutral-500 hover:text-neutral-300"}`}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all ${activeTab === "supplier_payments" ? "bg-bg-card border border-slate-200 text-slate-800 shadow-lg" : "text-slate-500 hover:text-slate-600"}`}
         >
           <Truck size={14} className={activeTab === "supplier_payments" ? "text-brand-emerald" : "text-neutral-500"} />
           <span>{currentLang === "ar" ? "سداد وأقساط فواتير الموردين" : "Supplier Settle Ledger"}</span>
@@ -433,39 +433,39 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
             {/* Visual Dynamic Outflows Trend Summary Card */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               
-              <div className="bg-bg-card border border-neutral-900 rounded-3xl p-5 flex flex-col justify-between h-36 relative overflow-hidden">
+              <div className="bg-bg-card border border-slate-200 rounded-3xl p-5 flex flex-col justify-between h-36 relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-1.5 h-full bg-brand-coral" />
                 <div className="space-y-1">
-                  <span className="text-[10px] text-neutral-500 block font-bold">{currentLang === "ar" ? "إجمالي النفقات والمصروفات الصادرة" : "Gross Store Outflows"}</span>
+                  <span className="text-[10px] text-slate-500 block font-bold">{currentLang === "ar" ? "إجمالي النفقات والمصروفات الصادرة" : "Gross Store Outflows"}</span>
                   <span className="text-2xl font-black text-brand-coral">-{totalOutflowAmount.toFixed(2)} <span className="text-xs">{currency}</span></span>
                 </div>
-                <div className="text-[9px] text-neutral-450 flex items-center gap-1.5 px-2 py-1 bg-neutral-950/40 rounded-xl border border-neutral-900 w-fit">
+                <div className="text-[9px] text-slate-500 flex items-center gap-1.5 px-2 py-1 bg-white rounded-xl border border-slate-200 w-fit">
                   <Clock size={11} className="text-brand-coral" />
                   <span>{currentLang === "ar" ? "شامل الرواتب والعهد وتأمين الموردين" : "Includes staff salaries & suppliers"}</span>
                 </div>
               </div>
 
-              <div className="bg-bg-card border border-neutral-900 rounded-3xl p-5 flex flex-col justify-between h-36 relative overflow-hidden">
+              <div className="bg-bg-card border border-slate-200 rounded-3xl p-5 flex flex-col justify-between h-36 relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-1.5 h-full bg-amber-500" />
                 <div className="space-y-1">
-                  <span className="text-[10px] text-neutral-500 block font-bold">{currentLang === "ar" ? "ذمم الموردين المعلقة بالآجل" : "Total Supply Chain Dues"}</span>
-                  <span className={`text-2xl font-black ${totalOutstandingSupplierDebt > 0 ? "text-amber-500" : "text-neutral-500"}`}>{totalOutstandingSupplierDebt.toFixed(2)} <span className="text-xs">{currency}</span></span>
+                  <span className="text-[10px] text-slate-500 block font-bold">{currentLang === "ar" ? "ذمم الموردين المعلقة بالآجل" : "Total Supply Chain Dues"}</span>
+                  <span className={`text-2xl font-black ${totalOutstandingSupplierDebt > 0 ? "text-amber-500" : "text-slate-500"}`}>{totalOutstandingSupplierDebt.toFixed(2)} <span className="text-xs">{currency}</span></span>
                 </div>
-                <div className="text-[9px] text-neutral-450 flex items-center gap-1.5 px-2 py-1 bg-neutral-950/40 rounded-xl border border-neutral-900 w-fit">
+                <div className="text-[9px] text-slate-500 flex items-center gap-1.5 px-2 py-1 bg-white rounded-xl border border-slate-200 w-fit">
                   <AlertCircle size={11} className="text-amber-500 animate-pulse" />
                   <span>{currentLang === "ar" ? `${pendingPurchases.length} فواتير شراء آجلة مفتوحة` : `${pendingPurchases.length} supplier orders pending`}</span>
                 </div>
               </div>
 
-              <div className="bg-bg-card border border-neutral-900 rounded-3xl p-5 flex flex-col justify-between h-36 relative overflow-hidden">
+              <div className="bg-bg-card border border-slate-200 rounded-3xl p-5 flex flex-col justify-between h-36 relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-1.5 h-full bg-brand-primary" />
                 <div className="space-y-1">
-                  <span className="text-[10px] text-neutral-500 block font-bold">{currentLang === "ar" ? "مؤشر النفقات إلى مبيعات المتجر" : "Expenditures Burn Rate Ratio"}</span>
-                  <span className="text-2xl font-black text-white">
+                  <span className="text-[10px] text-slate-500 block font-bold">{currentLang === "ar" ? "مؤشر النفقات إلى مبيعات المتجر" : "Expenditures Burn Rate Ratio"}</span>
+                  <span className="text-2xl font-black text-slate-800">
                     {totalSalesAmount > 0 ? ((totalOutflowAmount / totalSalesAmount) * 100).toFixed(1) : "0.0"}%
                   </span>
                 </div>
-                <div className="text-[9px] text-neutral-450 flex items-center gap-1.5 px-2 py-1 bg-neutral-950/40 rounded-xl border border-neutral-900 w-fit">
+                <div className="text-[9px] text-slate-500 flex items-center gap-1.5 px-2 py-1 bg-white rounded-xl border border-slate-200 w-fit">
                   <TrendingDown size={11} className="text-brand-primary" />
                   <span>{currentLang === "ar" ? `مبيعات الكاشير: ${totalSalesAmount.toFixed(0)} ${translatedCurrency}` : `Store sales: ${totalSalesAmount.toFixed(0)} ${translatedCurrency}`}</span>
                 </div>
@@ -474,13 +474,13 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
             </div>
 
             {/* Simulated Trend Outflow Graph (SVG Graph representing high-precision engineering) */}
-            <div className="bg-bg-card border border-neutral-900 rounded-3xl p-6 space-y-4">
-              <div className="flex justify-between items-center border-b border-neutral-950 pb-3">
+            <div className="bg-bg-card border border-slate-200 rounded-3xl p-6 space-y-4">
+              <div className="flex justify-between items-center border-b border-slate-200 pb-3">
                 <div className="flex items-center gap-2">
                   <Sparkles size={16} className="text-brand-primary" />
-                  <span className="text-xs font-black text-white">{currentLang === "ar" ? "رصد الاتجاه الأسبوعي للنفقات وصرف الصندوق" : "Weekly Outflow Distribution Trend"}</span>
+                  <span className="text-xs font-black text-slate-800">{currentLang === "ar" ? "رصد الاتجاه الأسبوعي للنفقات وصرف الصندوق" : "Weekly Outflow Distribution Trend"}</span>
                 </div>
-                <span className="text-[10px] text-neutral-500 font-bold font-mono">2026 UTC+3</span>
+                <span className="text-[10px] text-slate-500 font-bold font-mono">2026 UTC+3</span>
               </div>
 
               <div className="h-28 flex items-end justify-between gap-4 pt-4 px-2">
@@ -494,27 +494,27 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
                   { label: "السبت", val: 18, cost: totalOutflowAmount * 0.12 }
                 ].map((bar, i) => (
                   <div key={i} className="flex-grow flex flex-col items-center gap-2 group cursor-help">
-                    <div className="text-[9px] text-neutral-500 font-bold opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                    <div className="text-[9px] text-slate-500 font-bold opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
                       -{bar.cost.toFixed(0)} {translatedCurrency}
                     </div>
                     {/* Visual Bar with Gradient */}
-                    <div className="w-full bg-neutral-950 rounded-xl overflow-hidden h-16 flex items-end">
+                    <div className="w-full bg-white rounded-xl overflow-hidden h-16 flex items-end">
                       <div 
                         className="w-full bg-gradient-to-t from-brand-coral/50 to-brand-coral rounded-b-xl transition-all duration-500 group-hover:brightness-110" 
                         style={{ height: `${Math.max(10, bar.val)}%` }} 
                       />
                     </div>
-                    <span className="text-[9px] text-neutral-500 font-bold block">{currentLang === "ar" ? bar.label : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][i]}</span>
+                    <span className="text-[9px] text-slate-500 font-bold block">{currentLang === "ar" ? bar.label : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][i]}</span>
                   </div>
                 ))}
               </div>
             </div>
 
             {/* AI Advisor Block */}
-            <div className="bg-bg-card border border-neutral-900 rounded-3xl p-6 space-y-4">
-              <div className="flex items-center gap-2 border-b border-neutral-950 pb-3">
+            <div className="bg-bg-card border border-slate-200 rounded-3xl p-6 space-y-4">
+              <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
                 <Brain className="text-brand-primary" size={18} />
-                <h3 className="text-xs font-black text-white">{currentLang === "ar" ? "مركز التنبؤ والمستشار المالي التوليدي" : "BARQ Core AI Financial Forecast & Advisor"}</h3>
+                <h3 className="text-xs font-black text-slate-800">{currentLang === "ar" ? "مركز التنبؤ والمستشار المالي التوليدي" : "Rawaj Core AI Financial Forecast & Advisor"}</h3>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -532,7 +532,7 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
                       {insight.type === "danger" && <AlertCircle size={15} className="text-brand-coral" />}
                       {insight.type === "warning" && <AlertCircle size={15} className="text-amber-500" />}
                       {insight.type === "success" && <ShieldCheck size={15} className="text-brand-emerald" />}
-                      {insight.type === "info" && <Info size={15} className="text-blue-400" />}
+                      {insight.type === "info" && <Info size={15} className="text-blue-600" />}
                     </div>
                     <div className="space-y-1">
                       <span className="block font-extrabold text-[12px]">{insight.title}</span>
@@ -551,12 +551,12 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
           <div className="h-full flex flex-col space-y-4">
             
             {/* Filtering parameters and search */}
-            <div className="bg-bg-card/40 border border-neutral-900/60 p-4 rounded-2xl flex flex-col md:flex-row justify-between items-center gap-3 shrink-0 text-right text-xs">
+            <div className="bg-bg-card/40 border border-slate-200 p-4 rounded-2xl flex flex-col md:flex-row justify-between items-center gap-3 shrink-0 text-right text-xs">
               <div className="flex flex-col md:flex-row items-center gap-3 w-full md:w-auto">
                 <select
                   value={expenseCategoryFilter}
                   onChange={(e) => setExpenseCategoryFilter(e.target.value)}
-                  className="w-full md:w-48 bg-bg-input border border-neutral-850 px-3 py-2.5 rounded-xl text-xs font-bold text-neutral-300 pointer-events-auto cursor-pointer focus:outline-none"
+                  className="w-full md:w-48 bg-bg-input border border-slate-300 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-600 pointer-events-auto cursor-pointer focus:outline-none"
                 >
                   <option value="all">{currentLang === "ar" ? "جميع بنود المصروفات" : "All Categories"}</option>
                   {CATEGORIES.map((cat) => (
@@ -569,7 +569,7 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
                 <select
                   value={expensePeriodFilter}
                   onChange={(e) => setExpensePeriodFilter(e.target.value)}
-                  className="w-full md:w-36 bg-bg-input border border-neutral-850 px-3 py-2.5 rounded-xl text-xs font-bold text-neutral-300 pointer-events-auto cursor-pointer focus:outline-none"
+                  className="w-full md:w-36 bg-bg-input border border-slate-300 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-600 pointer-events-auto cursor-pointer focus:outline-none"
                 >
                   <option value="all">{currentLang === "ar" ? "جميع السندات" : "All Periods"}</option>
                   <option value="today">{currentLang === "ar" ? "اليوم" : "Today"}</option>
@@ -584,18 +584,18 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
                   placeholder={currentLang === "ar" ? "ابحث في بيان المصروفات..." : "Search expenses..."}
                   value={expenseSearchQuery}
                   onChange={(e) => setExpenseSearchQuery(e.target.value)}
-                  className="w-full bg-bg-input border border-neutral-850 pr-8 pl-3 py-2 rounded-xl text-xs text-white placeholder-neutral-600 focus:outline-none"
+                  className="w-full bg-bg-input border border-slate-300 pr-8 pl-3 py-2 rounded-xl text-xs text-slate-800 placeholder-neutral-600 focus:outline-none"
                 />
-                <Search size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500" />
+                <Search size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500" />
               </div>
             </div>
 
             {/* Expenses Grid / Table */}
-            <div className="flex-grow bg-bg-card border border-neutral-900 rounded-3xl overflow-hidden flex flex-col min-h-[150px]">
+            <div className="flex-grow bg-bg-card border border-slate-200 rounded-3xl overflow-hidden flex flex-col min-h-[150px]">
               <div className="flex-grow overflow-auto">
                 <table className="w-full text-right text-xs">
                   <thead>
-                    <tr className="bg-bg-float/40 text-neutral-500 border-b border-neutral-900 text-[10px] font-bold">
+                    <tr className="bg-bg-float/40 text-slate-500 border-b border-slate-200 text-[10px] font-bold">
                       <th className="p-3.5">{currentLang === "ar" ? "نوع المصروف" : "Expense Type"}</th>
                       <th className="p-3.5">{currentLang === "ar" ? "بيان السند مفصلاً" : "Description / Purpose"}</th>
                       <th className="p-3.5 text-center">{currentLang === "ar" ? "القيمة الصافية" : "Amount Out"}</th>
@@ -611,19 +611,19 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
                       const displayPurpose = hasLabel ? e.desc.slice(bracketIdx + 2) : e.desc;
 
                       return (
-                        <tr key={index} className="hover:bg-bg-card-hover transition-colors text-neutral-300">
+                        <tr key={index} className="hover:bg-bg-card-hover transition-colors text-slate-600">
                           <td className="p-3">
-                            <span className="text-[9px] font-black text-neutral-400 bg-neutral-950 p-1.5 rounded-lg border border-neutral-900">
+                            <span className="text-[9px] font-black text-slate-600 bg-white p-1.5 rounded-lg border border-slate-200">
                               {displayCategory}
                             </span>
                           </td>
-                          <td className="p-3 font-bold text-neutral-100 max-w-sm truncate" title={displayPurpose}>
+                          <td className="p-3 font-bold text-slate-700 max-w-sm truncate" title={displayPurpose}>
                             {displayPurpose}
                           </td>
                           <td className="p-3 text-center font-black font-mono text-sm text-brand-coral ltr">
                             −{e.amount.toFixed(2)} {currency}
                           </td>
-                          <td className="p-3 text-neutral-500 text-[10px] font-mono">{e.date}</td>
+                          <td className="p-3 text-slate-500 text-[10px] font-mono">{e.date}</td>
                           <td className="p-3 text-center">
                             <button 
                               onClick={() => {
@@ -631,7 +631,7 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
                                   onDeleteTransaction(e.id);
                                 }
                               }} 
-                              className="p-1 text-neutral-500 hover:text-brand-coral transition-colors shrink-0"
+                              className="p-1 text-slate-500 hover:text-brand-coral transition-colors shrink-0"
                             >
                               <X size={12} />
                             </button>
@@ -641,7 +641,7 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
                     })}
                     {filteredExpenses.length === 0 && (
                       <tr>
-                        <td colSpan={5} className="p-8 text-center text-neutral-500">
+                        <td colSpan={5} className="p-8 text-center text-slate-500">
                           {currentLang === "ar" ? "لا توجد مصاريف نثرية مطابقة لخيارات الفلترة الحالية." : "No expense records matching safety filter parameters."}
                         </td>
                       </tr>
@@ -659,8 +659,8 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
           <div className="h-full flex flex-col space-y-4">
             
             {/* Quick Settle Alert banner */}
-            <div className="bg-bg-card/40 border border-neutral-900/60 p-4 rounded-2xl flex flex-col md:flex-row justify-between items-center gap-3 shrink-0">
-              <div className="text-xs font-bold text-neutral-450 flex items-center gap-1.5">
+            <div className="bg-bg-card/40 border border-slate-200 p-4 rounded-2xl flex flex-col md:flex-row justify-between items-center gap-3 shrink-0">
+              <div className="text-xs font-bold text-slate-500 flex items-center gap-1.5">
                 <Truck size={14} className="text-brand-emerald" />
                 <span>{currentLang === "ar" ? "تسوية مستحقات الموردين المؤجلة للمستودع" : "Outstanding Supply Chain Settle Control"}</span>
               </div>
@@ -671,18 +671,18 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
                   placeholder={currentLang === "ar" ? "ابحث في وتيرة دفعات الموردين..." : "Search payments..."}
                   value={settlementSearchQuery}
                   onChange={(e) => setSettlementSearchQuery(e.target.value)}
-                  className="w-full bg-bg-input border border-neutral-850 pr-8 pl-3 py-2 rounded-xl text-xs text-white placeholder-neutral-600 focus:outline-none"
+                  className="w-full bg-bg-input border border-slate-300 pr-8 pl-3 py-2 rounded-xl text-xs text-slate-800 placeholder-neutral-600 focus:outline-none"
                 />
-                <Search size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500" />
+                <Search size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500" />
               </div>
             </div>
 
             {/* Outstanding purchases summary table or catalog payment logs */}
-            <div className="flex-grow bg-bg-card border border-neutral-900 rounded-3xl overflow-hidden flex flex-col min-h-[150px]">
+            <div className="flex-grow bg-bg-card border border-slate-200 rounded-3xl overflow-hidden flex flex-col min-h-[150px]">
               <div className="flex-grow overflow-auto">
                 <table className="w-full text-right text-xs">
                   <thead>
-                    <tr className="bg-bg-float/40 text-neutral-500 border-b border-neutral-900 text-[10px] font-bold">
+                    <tr className="bg-bg-float/40 text-slate-500 border-b border-slate-200 text-[10px] font-bold">
                       <th className="p-3.5">{currentLang === "ar" ? "اسم المورد" : "Supplier Name"}</th>
                       <th className="p-3.5">{currentLang === "ar" ? "البيان والحوالة" : "Payment statement / Invoice ID"}</th>
                       <th className="p-3.5 text-center">{currentLang === "ar" ? "المقدار الهوائي المرجّح" : "Amount Paid"}</th>
@@ -694,15 +694,15 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
                     {filteredSupplierPayments.slice().reverse().map((p, index) => {
                       const suppName = p.desc.includes("المورد ") ? p.desc.split("المورد ")[1].split(" للفاتورة")[0] : (currentLang === "ar" ? "مستحق توريد" : "Supplier");
                       return (
-                        <tr key={index} className="hover:bg-bg-card-hover transition-colors text-neutral-300">
-                          <td className="p-3 font-extrabold text-neutral-100">{suppName}</td>
-                          <td className="p-3 font-medium text-neutral-450 max-w-sm truncate" title={p.desc}>
+                        <tr key={index} className="hover:bg-bg-card-hover transition-colors text-slate-600">
+                          <td className="p-3 font-extrabold text-slate-700">{suppName}</td>
+                          <td className="p-3 font-medium text-slate-500 max-w-sm truncate" title={p.desc}>
                             {p.desc}
                           </td>
                           <td className="p-3 text-center font-black font-mono text-sm text-brand-emerald ltr">
                             −{p.amount.toFixed(2)} {currency}
                           </td>
-                          <td className="p-3 text-neutral-500 text-[10px] font-mono">{p.date}</td>
+                          <td className="p-3 text-slate-500 text-[10px] font-mono">{p.date}</td>
                           <td className="p-3 text-center">
                             <button 
                               onClick={() => {
@@ -710,7 +710,7 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
                                   onDeleteTransaction(p.id);
                                 }
                               }} 
-                              className="p-1 text-neutral-500 hover:text-brand-coral transition-colors shrink-0"
+                              className="p-1 text-slate-500 hover:text-brand-coral transition-colors shrink-0"
                             >
                               <X size={12} />
                             </button>
@@ -720,7 +720,7 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
                     })}
                     {filteredSupplierPayments.length === 0 && (
                       <tr>
-                        <td colSpan={5} className="p-8 text-center text-neutral-500">
+                        <td colSpan={5} className="p-8 text-center text-slate-500">
                           {currentLang === "ar" ? "سجل دفعات المردين المؤرشف فارغ حتى اللحظة." : "Zero supplier installment records matching filters found."}
                         </td>
                       </tr>
@@ -738,25 +738,25 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
       {/* MODAL 1: RECORD EXPENSE */}
       {isExpenseModalOpen && (
         <div className="fixed inset-0 z-[9900] bg-black/85 flex items-center justify-center p-3">
-          <form onSubmit={handleExpenseSubmit} className="bg-bg-card border-2 border-neutral-800 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col shadow-2xl text-right shrink-0">
-            <div className="p-5 border-b border-neutral-900 flex items-center gap-3 bg-neutral-950/20">
+          <form onSubmit={handleExpenseSubmit} className="bg-bg-card border-2 border-slate-200 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col shadow-2xl text-right shrink-0">
+            <div className="p-5 border-b border-slate-200 flex items-center gap-3 bg-white">
               <div className="w-9 h-9 rounded-xl bg-brand-coral/10 text-brand-coral border border-brand-coral/20 flex items-center justify-center">
                 <ArrowDownRight size={16} />
               </div>
               <div className="flex-grow">
-                <h3 className="font-black text-white text-sm">{currentLang === "ar" ? "تقييد سند مصروف عهدة جديد" : "New Expense Slip"}</h3>
-                <p className="text-[10px] text-neutral-500">تقييد البنود التشغيلية والإيجارات ومشتريات الأصول بسير الخزينة الموحدة</p>
+                <h3 className="font-black text-slate-800 text-sm">{currentLang === "ar" ? "تقييد سند مصروف عهدة جديد" : "New Expense Slip"}</h3>
+                <p className="text-[10px] text-slate-500">تقييد البنود التشغيلية والإيجارات ومشتريات الأصول بسير الخزينة الموحدة</p>
               </div>
-              <button type="button" onClick={() => setIsExpenseModalOpen(false)} className="text-neutral-500 hover:text-white"><X size={16} /></button>
+              <button type="button" onClick={() => setIsExpenseModalOpen(false)} className="text-slate-500 hover:text-slate-800"><X size={16} /></button>
             </div>
 
             <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto text-xs">
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-neutral-450 block">{currentLang === "ar" ? "تبويب البند المالي المالك *" : "Account Category *"}</label>
+                <label className="text-[11px] font-bold text-slate-500 block">{currentLang === "ar" ? "تبويب البند المالي المالك *" : "Account Category *"}</label>
                 <select 
                   value={formCategory} 
                   onChange={(e) => setFormCategory(e.target.value)} 
-                  className="w-full bg-bg-input border border-neutral-850 px-3 py-2.5 rounded-xl text-xs font-bold text-neutral-100"
+                  className="w-full bg-bg-input border border-slate-300 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-700"
                 >
                   {CATEGORIES.map((cat) => (
                     <option key={cat.id} value={cat.id}>
@@ -767,20 +767,20 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-neutral-450 block">{currentLang === "ar" ? "تفاصيل وبيان المصروف *" : "Purpose / Detail description *"}</label>
+                <label className="text-[11px] font-bold text-slate-500 block">{currentLang === "ar" ? "تفاصيل وبيان المصروف *" : "Purpose / Detail description *"}</label>
                 <input 
                   type="text" 
                   required 
                   placeholder={currentLang === "ar" ? "مثال: تسديد فاتورة كهرباء شهر مايو للفرع" : "e.g., Cleaner salary / store lease"} 
                   value={formDesc} 
                   onChange={(e) => setFormDesc(e.target.value)} 
-                  className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white placeholder-neutral-600 focus:outline-none" 
+                  className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 placeholder-neutral-600 focus:outline-none" 
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-450 block">{currentLang === "ar" ? "المبلغ المصروف *" : "Amount Paid *"}</label>
+                  <label className="text-[11px] font-bold text-slate-500 block">{currentLang === "ar" ? "المبلغ المصروف *" : "Amount Paid *"}</label>
                   <input 
                     type="number" 
                     step="0.01" 
@@ -788,27 +788,27 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
                     placeholder="0.00" 
                     value={formAmount} 
                     onChange={(e) => setFormAmount(e.target.value)} 
-                    className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white font-mono focus:outline-none" 
+                    className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 font-mono focus:outline-none" 
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-450 block">{currentLang === "ar" ? "تاريخ السحب تاريخ" : "Transaction Date"}</label>
+                  <label className="text-[11px] font-bold text-slate-500 block">{currentLang === "ar" ? "تاريخ السحب تاريخ" : "Transaction Date"}</label>
                   <input 
                     type="date" 
                     required 
                     value={formDate} 
                     onChange={(e) => setFormDate(e.target.value)} 
-                    className="w-full bg-bg-input border border-neutral-850 px-2 rounded-xl text-xs text-white focus:outline-none" 
+                    className="w-full bg-bg-input border border-slate-300 px-2 rounded-xl text-xs text-slate-800 focus:outline-none" 
                   />
                 </div>
               </div>
             </div>
 
-            <div className="p-4 border-t border-neutral-900 bg-neutral-950/40 flex gap-2">
+            <div className="p-4 border-t border-slate-200 bg-white flex gap-2">
               <button type="submit" className="flex-grow py-3 bg-gradient-to-r from-brand-coral to-red-600 text-white font-black text-xs rounded-xl shadow-lg hover:brightness-105 active:scale-97 transition-all cursor-pointer">
                 💾 {currentLang === "ar" ? "ترحيل المصروف للصندوق" : "Record Outflow"}
               </button>
-              <button type="button" onClick={() => setIsExpenseModalOpen(false)} className="px-5 py-3 bg-neutral-900 border border-neutral-850 text-neutral-450 font-bold rounded-xl text-[11px] cursor-pointer">
+              <button type="button" onClick={() => setIsExpenseModalOpen(false)} className="px-5 py-3 bg-slate-50 border border-slate-300 text-slate-500 font-bold rounded-xl text-[11px] cursor-pointer">
                 {currentLang === "ar" ? "إلغاء بـ" : "Cancel"}
               </button>
             </div>
@@ -819,26 +819,26 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
       {/* MODAL 2: RECORD SUPPLIER PAYMENT */}
       {isSettleModalOpen && (
         <div className="fixed inset-0 z-[9900] bg-black/85 flex items-center justify-center p-3">
-          <form onSubmit={handleSettleSubmit} className="bg-bg-card border-2 border-neutral-800 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col shadow-2xl text-right shrink-0">
-            <div className="p-5 border-b border-neutral-900 flex items-center gap-3 bg-neutral-950/20">
+          <form onSubmit={handleSettleSubmit} className="bg-bg-card border-2 border-slate-200 rounded-3xl w-full max-w-sm overflow-hidden flex flex-col shadow-2xl text-right shrink-0">
+            <div className="p-5 border-b border-slate-200 flex items-center gap-3 bg-white">
               <div className="w-9 h-9 rounded-xl bg-brand-primary/10 text-brand-primary border border-brand-primary/20 flex items-center justify-center">
                 <CreditCard size={18} />
               </div>
               <div className="flex-grow">
-                <h3 className="font-black text-white text-sm">{currentLang === "ar" ? "تسجيل دفعة مورد مستحقة" : "Supplier Settle Installment"}</h3>
-                <p className="text-[10px] text-neutral-500">دفع قسط أو تسوية كاملة لفواتير توريد المواد الخام من صندوق المحل</p>
+                <h3 className="font-black text-slate-800 text-sm">{currentLang === "ar" ? "تسجيل دفعة مورد مستحقة" : "Supplier Settle Installment"}</h3>
+                <p className="text-[10px] text-slate-500">دفع قسط أو تسوية كاملة لفواتير توريد المواد الخام من صندوق المحل</p>
               </div>
-              <button type="button" onClick={() => setIsSettleModalOpen(false)} className="text-neutral-500 hover:text-white"><X size={16} /></button>
+              <button type="button" onClick={() => setIsSettleModalOpen(false)} className="text-slate-500 hover:text-slate-800"><X size={16} /></button>
             </div>
 
             <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto text-xs">
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-neutral-450 block">{currentLang === "ar" ? "اختر اسم المورد *" : "Choose Supplier *"}</label>
+                <label className="text-[11px] font-bold text-slate-500 block">{currentLang === "ar" ? "اختر اسم المورد *" : "Choose Supplier *"}</label>
                 <select
                   required
                   value={selectedSupplierId}
                   onChange={(e) => setSelectedSupplierId(e.target.value)}
-                  className="w-full bg-bg-input border border-neutral-850 px-2.5 py-2.5 rounded-xl text-xs font-bold text-neutral-100 focus:outline-none"
+                  className="w-full bg-bg-input border border-slate-300 px-2.5 py-2.5 rounded-xl text-xs font-bold text-slate-700 focus:outline-none"
                 >
                   <option value="">-- {currentLang === "ar" ? "اختر المورد المستهدف" : "Select Target Supplier"} --</option>
                   {suppliers.map((s) => {
@@ -855,12 +855,12 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
 
               {selectedSupplierId && purchases.filter((p) => p.suppId === parseInt(selectedSupplierId) && p.balance > 0).length > 0 && (
                 <div className="space-y-1 animate-fade-in">
-                  <label className="text-[11px] font-bold text-neutral-450 block">{currentLang === "ar" ? "اختر الفاتورة الآجلة المستهدفة *" : "Choose Due Supplier Bill *"}</label>
+                  <label className="text-[11px] font-bold text-slate-500 block">{currentLang === "ar" ? "اختر الفاتورة الآجلة المستهدفة *" : "Choose Due Supplier Bill *"}</label>
                   <select
                     required
                     value={formPOId}
                     onChange={(e) => setFormPOId(e.target.value)}
-                    className="w-full bg-bg-input border border-neutral-850 px-2.5 py-2.5 rounded-xl text-xs font-bold text-neutral-150 focus:outline-none"
+                    className="w-full bg-bg-input border border-slate-300 px-2.5 py-2.5 rounded-xl text-xs font-bold text-slate-600 focus:outline-none"
                   >
                     <option value="">-- {currentLang === "ar" ? "اختر الفاتورة المعلقة" : "Select Due Bill"} --</option>
                     {purchases
@@ -882,16 +882,16 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
 
               {/* Dynamic PO breakdown display */}
               {selectedPO && (
-                <div className="bg-neutral-950/40 p-3 rounded-2xl border border-neutral-900 text-[10px] space-y-1 leading-normal text-neutral-400">
+                <div className="bg-white p-3 rounded-2xl border border-slate-200 text-[10px] space-y-1 leading-normal text-slate-600">
                   <div className="flex justify-between">
                     <span>{currentLang === "ar" ? "إجمالي الفاتورة:" : "Bill Total:"}</span>
-                    <span className="font-bold text-white">{selectedPO.total.toFixed(2)} {translatedCurrency}</span>
+                    <span className="font-bold text-slate-800">{selectedPO.total.toFixed(2)} {translatedCurrency}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>{currentLang === "ar" ? "المسدد سابقاً:" : "Paid beforehand:"}</span>
                     <span className="font-bold text-brand-emerald">{selectedPO.paid.toFixed(2)} {translatedCurrency}</span>
                   </div>
-                  <div className="flex justify-between border-t border-neutral-900/60 pt-1 text-xs">
+                  <div className="flex justify-between border-t border-slate-200 pt-1 text-xs">
                     <span>{currentLang === "ar" ? "الرصيد المالك المستحق:" : "Net Outstanding Balance:"}</span>
                     <span className="font-black text-brand-coral">{selectedPO.balance.toFixed(2)} {translatedCurrency}</span>
                   </div>
@@ -900,7 +900,7 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-450 block">{currentLang === "ar" ? `المقدار المدفوع (${translatedCurrency}) *` : `Settle Amount (${translatedCurrency}) *`}</label>
+                  <label className="text-[11px] font-bold text-slate-500 block">{currentLang === "ar" ? `المقدار المدفوع (${translatedCurrency}) *` : `Settle Amount (${translatedCurrency}) *`}</label>
                   <input
                     type="number"
                     step="0.01"
@@ -908,34 +908,34 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
                     placeholder="0.00"
                     value={formSettleAmount}
                     onChange={(e) => setFormSettleAmount(e.target.value)}
-                    className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white font-mono focus:outline-none"
+                    className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 font-mono focus:outline-none"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-450 block">{currentLang === "ar" ? "تاريخ السداد المالي" : "Date Settled"}</label>
+                  <label className="text-[11px] font-bold text-slate-500 block">{currentLang === "ar" ? "تاريخ السداد المالي" : "Date Settled"}</label>
                   <input
                     type="date"
                     required
                     value={formSettleDate}
                     onChange={(e) => setFormSettleDate(e.target.value)}
-                    className="w-full bg-bg-input border border-neutral-850 px-2 py-2 rounded-xl text-xs text-white focus:outline-none"
+                    className="w-full bg-bg-input border border-slate-300 px-2 py-2 rounded-xl text-xs text-slate-800 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-neutral-450 block">{currentLang === "ar" ? "تعليق أو مرجع بنكي" : "Transaction comment / reference"}</label>
+                <label className="text-[11px] font-bold text-slate-500 block">{currentLang === "ar" ? "تعليق أو مرجع بنكي" : "Transaction comment / reference"}</label>
                 <input
                   type="text"
                   placeholder={currentLang === "ar" ? "مثال: حوالة مصرفية رقم 9183" : "e.g., Bank Wire Transfer 9183"}
                   value={formSettleNote}
                   onChange={(e) => setFormSettleNote(e.target.value)}
-                  className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-white focus:outline-none"
+                  className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-800 focus:outline-none"
                 />
               </div>
             </div>
 
-            <div className="p-4 border-t border-neutral-900 bg-neutral-950/40 flex gap-2">
+            <div className="p-4 border-t border-slate-200 bg-white flex gap-2">
               <button
                 type="submit"
                 className="flex-grow py-3 bg-gradient-to-r from-brand-primary to-brand-secondary text-white font-black text-xs rounded-xl shadow-lg hover:brightness-105 active:scale-97 transition-all cursor-pointer"
@@ -945,7 +945,7 @@ export const UnifiedPaymentsView: React.FC<UnifiedPaymentsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsSettleModalOpen(false)}
-                className="px-5 py-3 bg-neutral-900 border border-neutral-850 text-neutral-450 font-bold rounded-xl text-[11px] cursor-pointer"
+                className="px-5 py-3 bg-slate-50 border border-slate-300 text-slate-500 font-bold rounded-xl text-[11px] cursor-pointer"
               >
                 {currentLang === "ar" ? "إلغاء بـ" : "Cancel"}
               </button>

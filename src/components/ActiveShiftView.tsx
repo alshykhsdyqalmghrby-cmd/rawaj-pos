@@ -353,7 +353,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
     setTimeout(async () => {
       try {
         const payload = {
-          message: `أريد تحليلاً شاملاً وتوقعات ذكية بالذكاء الاصطناعي لهذه الوردية بنظام برق كاشير:
+          message: `أريد تحليلاً شاملاً وتوقعات ذكية بالذكاء الاصطناعي لهذه الوردية بنظام رواج:
           المسؤول: ${cashierName}
           النشاط: ${storeType} (${storeName})
           العهدة الافتتاحية: ${activeShift.startingCash} ر.س
@@ -430,7 +430,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
 
     try {
       const payload = {
-        message: `بصفتك مساعد تدقيق مالي وذكاء اصطناعي مدمج في برق كاشير، أجب عن سؤال الكاشير التالي بخصوص عملياته الحالية: "${userMsg}".
+        message: `بصفتك مساعد تدقيق مالي وذكاء اصطناعي مدمج في رواج، أجب عن سؤال الكاشير التالي بخصوص عملياته الحالية: "${userMsg}".
         تفاصيل الوردية: عهدة افتتاحية: ${activeShift ? activeShift.startingCash : 0} ر.س، مبيعات نقدية: ${activeShiftFinance ? activeShiftFinance.cashIn : 0} ر.س، مبيعات شبكة: ${activeShiftFinance ? activeShiftFinance.bankIn : 0} ر.س، رصيد متوقع: ${activeShiftFinance ? activeShiftFinance.expected : 0} ر.س.`,
         history: []
       };
@@ -503,16 +503,16 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
     <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto text-start select-none" dir={currentLang === "ar" ? "rtl" : "ltr"}>
       
       {/* 1. Header with Breadcrumbs */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 border-b border-neutral-900/40 pb-4">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 border-b border-slate-200 pb-4">
         <div>
-          <div className="flex items-center gap-2 text-xs text-neutral-500 mb-1">
+          <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
             <span className="cursor-pointer hover:text-brand-primary" onClick={() => onNavigate && onNavigate("pos")}>
               {t.pos}
             </span>
             <span>/</span>
-            <span className="text-neutral-450 font-bold">{currentLang === "ar" ? "الوردية النشطة والرقابة الذكية" : "Active Shift & AI Audit"}</span>
+            <span className="text-slate-500 font-bold">{currentLang === "ar" ? "الوردية النشطة والرقابة الذكية" : "Active Shift & AI Audit"}</span>
           </div>
-          <h1 className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-l from-white to-neutral-250 flex items-center gap-2">
+          <h1 className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-l from-white to-slate-500 flex items-center gap-2">
             <Coins className="text-brand-primary animate-pulse" size={22} />
             <span>{currentLang === "ar" ? "إدارة الوردية والدرج الذكية (AI Shift Control)" : "AI Shift & Drawer Management"}</span>
           </h1>
@@ -521,7 +521,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
         {onNavigate && (
           <button
             onClick={() => onNavigate("pos")}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-neutral-900 hover:bg-neutral-850 border border-neutral-850 rounded-xl text-xs text-neutral-350 cursor-pointer transition-all active:scale-95"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-xl text-xs text-slate-600 cursor-pointer transition-all active:scale-95"
           >
             {currentLang === "ar" ? <ArrowRight size={14} /> : <ArrowLeft size={14} />}
             <span>{currentLang === "ar" ? "الرجوع للكاشير والبيع" : "Back to POS Sales"}</span>
@@ -530,28 +530,28 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
       </div>
 
       {/* 2. Core Shift Banner with controls */}
-      <div className="bg-gradient-to-br from-bg-card/90 to-bg-card/45 border border-neutral-900/80 p-5 rounded-3xl shadow-xl space-y-5">
+      <div className="bg-gradient-to-br from-bg-card/90 to-bg-card/45 border border-slate-200 p-5 rounded-3xl shadow-xl space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="flex items-start gap-4">
             {activeShift ? (
-              <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 shrink-0">
                 <CheckCircle size={24} className="animate-pulse" />
               </div>
             ) : (
-              <div className="w-12 h-12 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400 shrink-0">
+              <div className="w-12 h-12 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-600 shrink-0">
                 <Lock size={24} />
               </div>
             )}
             <div>
               <div className="flex items-center gap-2">
                 <span className={`w-2.5 h-2.5 rounded-full ${activeShift ? "bg-emerald-500 animate-pulse" : "bg-red-500"}`} />
-                <h2 className="text-base font-black text-white">
+                <h2 className="text-base font-black text-slate-800">
                   {activeShift 
                     ? (currentLang === "ar" ? `الوردية نشطة ومفتوحة حالياً (${activeShift.cashierName || cashierName})` : `Shift Active & Open (${activeShift.cashierName || cashierName})`)
                     : (currentLang === "ar" ? "صندوق المبيعات مغلق مؤقتاً" : "Sales Register Closed")}
                 </h2>
               </div>
-              <p className="text-xs text-neutral-400 mt-1.5 font-semibold leading-relaxed">
+              <p className="text-xs text-slate-600 mt-1.5 font-semibold leading-relaxed">
                 {activeShift 
                   ? (currentLang === "ar" 
                       ? `بدأت الساعة ${new Date(activeShift.openTime).toLocaleTimeString("ar-SA", { hour: "numeric", minute: "numeric" })} · العهدة الافتتاحية المدخلة: ${activeShift.startingCash} ${translatedCurrency}`
@@ -574,7 +574,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
                 }}
                 className="px-4 py-2.5 bg-gradient-to-r from-brand-coral/80 to-rose-600 hover:brightness-105 border border-brand-coral/20 text-white font-black text-xs rounded-xl transition-all flex items-center gap-2 cursor-pointer shadow-md active:scale-95"
               >
-                <RefreshCw size={14} className="animate-spin-slow text-white" />
+                <RefreshCw size={14} className="animate-spin-slow text-slate-800" />
                 <span>{currentLang === "ar" ? "إضافة مرتجع مبيعات" : "Add Sales Return"}</span>
               </button>
             )}
@@ -582,7 +582,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
             {/* Reprint Invoice Option */}
             <button
               onClick={() => setIsReprintModalOpen(true)}
-              className="px-4 py-2.5 bg-neutral-900 hover:bg-neutral-850 text-neutral-300 font-extrabold text-xs rounded-xl border border-neutral-850 hover:border-neutral-800 transition-all flex items-center gap-2 cursor-pointer shadow-sm active:scale-95"
+              className="px-4 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-600 font-extrabold text-xs rounded-xl border border-slate-300 hover:border-slate-200 transition-all flex items-center gap-2 cursor-pointer shadow-sm active:scale-95"
             >
               <Printer size={14} className="text-brand-primary" />
               <span>{currentLang === "ar" ? "إعادة طباعة الفاتورة" : "Reprint Invoice"}</span>
@@ -595,7 +595,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
                   const lastSale = sales[sales.length - 1];
                   onReprintReceipt(lastSale);
                 }}
-                className="px-4 py-2.5 bg-neutral-900 hover:bg-neutral-850 text-neutral-400 font-bold text-xs rounded-xl border border-neutral-850 hover:border-neutral-800 transition-all flex items-center gap-2 cursor-pointer shadow-sm active:scale-95"
+                className="px-4 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold text-xs rounded-xl border border-slate-300 hover:border-slate-200 transition-all flex items-center gap-2 cursor-pointer shadow-sm active:scale-95"
                 title={currentLang === "ar" ? "طباعة الفاتورة الأخيرة الصادرة فوراً" : "Instantly print last issued invoice"}
               >
                 <span>{currentLang === "ar" ? "🖨️ طباعة آخر فاتورة" : "🖨️ Print Last"}</span>
@@ -624,15 +624,15 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
 
         {/* Real-time financial health cards of active shift */}
         {activeShift && activeShiftFinance && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-neutral-900/60">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-slate-200">
             
-            <div className="bg-neutral-950/40 border border-neutral-900/60 p-4 rounded-2xl flex flex-col justify-between">
-              <span className="text-[10px] font-black text-neutral-500 uppercase block">{currentLang === "ar" ? "العهدة الافتتاحية" : "Starting Cash"}</span>
+            <div className="bg-white border border-slate-200 p-4 rounded-2xl flex flex-col justify-between">
+              <span className="text-[10px] font-black text-slate-500 uppercase block">{currentLang === "ar" ? "العهدة الافتتاحية" : "Starting Cash"}</span>
               <div className="flex justify-between items-baseline mt-2">
-                <span className="text-lg font-black text-white font-mono">{activeShift.startingCash.toFixed(2)}</span>
-                <span className="text-[10px] text-neutral-500 font-bold">{translatedCurrency}</span>
+                <span className="text-lg font-black text-slate-800 font-mono">{activeShift.startingCash.toFixed(2)}</span>
+                <span className="text-[10px] text-slate-500 font-bold">{translatedCurrency}</span>
               </div>
-              <p className="text-[9px] text-neutral-450 mt-1.5 font-bold">رصيد البداية المؤمن للصندوق</p>
+              <p className="text-[9px] text-slate-500 mt-1.5 font-bold">رصيد البداية المؤمن للصندوق</p>
             </div>
 
             <div className="bg-emerald-950/10 border border-emerald-500/15 p-4 rounded-2xl flex flex-col justify-between">
@@ -641,7 +641,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
                 <span className="text-lg font-black text-brand-emerald font-mono">+{activeShiftFinance.cashIn.toFixed(2)}</span>
                 <span className="text-[10px] text-brand-emerald font-bold">{translatedCurrency}</span>
               </div>
-              <p className="text-[9px] text-neutral-450 mt-1.5 font-bold">السيولة النقدية المباشرة المضافة</p>
+              <p className="text-[9px] text-slate-500 mt-1.5 font-bold">السيولة النقدية المباشرة المضافة</p>
             </div>
 
             <div className="bg-red-950/10 border border-red-500/15 p-4 rounded-2xl flex flex-col justify-between">
@@ -650,7 +650,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
                 <span className="text-lg font-black text-brand-coral font-mono">-{activeShiftFinance.cashOut.toFixed(2)}</span>
                 <span className="text-[10px] text-brand-coral font-bold">{translatedCurrency}</span>
               </div>
-              <p className="text-[9px] text-neutral-450 mt-1.5 font-bold">الرواتب ورواد المصاريف التشغيلية</p>
+              <p className="text-[9px] text-slate-500 mt-1.5 font-bold">الرواتب ورواد المصاريف التشغيلية</p>
             </div>
 
             <div className="bg-brand-primary/10 border border-brand-primary/20 p-4 rounded-2xl flex flex-col justify-between">
@@ -659,7 +659,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
                 <span className="text-xl font-black text-brand-primary font-mono">{activeShiftFinance.expected.toFixed(2)}</span>
                 <span className="text-[10px] text-brand-primary font-bold">{translatedCurrency}</span>
               </div>
-              <p className="text-[9px] text-neutral-450 mt-1.5 font-bold">ما يجب أن يتواجد بالدرج حالياً</p>
+              <p className="text-[9px] text-slate-500 mt-1.5 font-bold">ما يجب أن يتواجد بالدرج حالياً</p>
             </div>
 
           </div>
@@ -671,20 +671,20 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           
           {/* AI Auditor Analytics Panel (LEFT - 7 cols) */}
-          <div className="lg:col-span-7 bg-bg-card border border-neutral-900 rounded-3xl p-5 space-y-4">
-            <div className="flex justify-between items-center pb-3 border-b border-neutral-900/60">
+          <div className="lg:col-span-7 bg-bg-card border border-slate-200 rounded-3xl p-5 space-y-4">
+            <div className="flex justify-between items-center pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
                 <Sparkles className="text-brand-gold" size={18} />
-                <h3 className="text-sm font-black text-white">{currentLang === "ar" ? "محلل ورقيب الصندوق بالذكاء الاصطناعي (AI Auditor)" : "AI Register Auditor & Business Intelligence"}</h3>
+                <h3 className="text-sm font-black text-slate-800">{currentLang === "ar" ? "محلل ورقيب الصندوق بالذكاء الاصطناعي (AI Auditor)" : "AI Register Auditor & Business Intelligence"}</h3>
               </div>
               <span className="text-[9px] bg-brand-gold/10 text-brand-gold px-2 py-0.5 rounded-full font-bold">الجيل الجديد v2.5</span>
             </div>
 
             {!aiInsights ? (
-              <div className="flex flex-col items-center justify-center text-center py-12 px-4 bg-neutral-950/30 rounded-2xl border border-dashed border-neutral-850/80">
+              <div className="flex flex-col items-center justify-center text-center py-12 px-4 bg-white rounded-2xl border border-dashed border-slate-300/80">
                 <span className="text-4xl block mb-3 animate-pulse">🤖</span>
-                <h4 className="text-xs font-black text-neutral-350">{currentLang === "ar" ? "هل ترغب في فحص صندوقك الذاتي؟" : "Want to audit your active shift?"}</h4>
-                <p className="text-[10px] text-neutral-500 mt-1 max-w-sm font-medium leading-relaxed">
+                <h4 className="text-xs font-black text-slate-600">{currentLang === "ar" ? "هل ترغب في فحص صندوقك الذاتي؟" : "Want to audit your active shift?"}</h4>
+                <p className="text-[10px] text-slate-500 mt-1 max-w-sm font-medium leading-relaxed">
                   {currentLang === "ar"
                     ? "يقوم المحلل بمقارنة عهدتك الافتتاحية والمبيعات النقدية وشبكات الدفع وحجم سلة الشراء مع السجلات لمنحك توقعات المبيعات الذكية وتقييم فروقات الصندوق فورا."
                     : "The auditor calculates starting cash, sales metrics, card sync, and invoice speeds to deliver smart projections and advice."}
@@ -702,37 +702,37 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
               <div className="space-y-4 animate-fade-in">
                 
                 {/* Projections Card */}
-                <div className="bg-neutral-950/40 border border-neutral-850 p-4 rounded-2xl flex items-start gap-3">
-                  <TrendingUp className="text-emerald-400 mt-0.5 shrink-0" size={16} />
+                <div className="bg-white border border-slate-300 p-4 rounded-2xl flex items-start gap-3">
+                  <TrendingUp className="text-emerald-600 mt-0.5 shrink-0" size={16} />
                   <div>
-                    <h4 className="text-[11px] font-black text-white">{currentLang === "ar" ? "توقعات مبيعات نهاية الوردية (EOD Forecast)" : "EOD Sales Velocity Forecast"}</h4>
-                    <p className="text-[10px] text-neutral-400 mt-1 leading-relaxed font-semibold">{aiInsights.salesForecast}</p>
+                    <h4 className="text-[11px] font-black text-slate-800">{currentLang === "ar" ? "توقعات مبيعات نهاية الوردية (EOD Forecast)" : "EOD Sales Velocity Forecast"}</h4>
+                    <p className="text-[10px] text-slate-600 mt-1 leading-relaxed font-semibold">{aiInsights.salesForecast}</p>
                   </div>
                 </div>
 
                 {/* Risk and Security Card */}
-                <div className="bg-neutral-950/40 border border-neutral-850 p-4 rounded-2xl flex items-start gap-3">
+                <div className="bg-white border border-slate-300 p-4 rounded-2xl flex items-start gap-3">
                   <ShieldAlert className="text-brand-primary mt-0.5 shrink-0" size={16} />
                   <div>
-                    <h4 className="text-[11px] font-black text-white">{currentLang === "ar" ? "مؤشر تطابق الدرج والأمان ضد العجز" : "Register Security & Balance Discrepancy Indicator"}</h4>
-                    <p className="text-[10px] text-neutral-400 mt-1 leading-relaxed font-semibold">{aiInsights.riskAssessment}</p>
+                    <h4 className="text-[11px] font-black text-slate-800">{currentLang === "ar" ? "مؤشر تطابق الدرج والأمان ضد العجز" : "Register Security & Balance Discrepancy Indicator"}</h4>
+                    <p className="text-[10px] text-slate-600 mt-1 leading-relaxed font-semibold">{aiInsights.riskAssessment}</p>
                   </div>
                 </div>
 
                 {/* AI Text Advice Card */}
-                <div className="bg-[#14b8a6]/5 border border-[#14b8a6]/25 p-4 rounded-2xl">
+                <div className="bg-[#3f9486]/5 border border-[#3f9486]/25 p-4 rounded-2xl">
                   <div className="flex items-center gap-1.5 text-brand-primary mb-2">
                     <Sparkles size={14} />
                     <h4 className="text-[11px] font-black">{currentLang === "ar" ? "توصيات الخبير الذكية لدورة رأس المال" : "Expert Capital Velocity Recommendations"}</h4>
                   </div>
-                  <p className="text-[10px] text-neutral-300 leading-relaxed font-semibold whitespace-pre-line">{aiInsights.financialAdvice}</p>
+                  <p className="text-[10px] text-slate-600 leading-relaxed font-semibold whitespace-pre-line">{aiInsights.financialAdvice}</p>
                 </div>
 
                 <div className="flex justify-end pt-2">
                   <button
                     onClick={generateAIInsights}
                     disabled={aiLoading}
-                    className="text-[10px] font-extrabold text-neutral-500 hover:text-white transition-colors cursor-pointer"
+                    className="text-[10px] font-extrabold text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
                   >
                     {aiLoading ? "..." : (currentLang === "ar" ? "🔄 إعادة تحديث الفحص والمطابقة" : "🔄 Refresh Audit")}
                   </button>
@@ -743,23 +743,23 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
           </div>
 
           {/* AI Interactive Chatbot (RIGHT - 5 cols) */}
-          <div className="lg:col-span-5 bg-bg-card border border-neutral-900 rounded-3xl p-5 flex flex-col h-[380px] justify-between">
-            <div className="flex items-center gap-2 pb-3 border-b border-neutral-900/60 shrink-0">
+          <div className="lg:col-span-5 bg-bg-card border border-slate-200 rounded-3xl p-5 flex flex-col h-[380px] justify-between">
+            <div className="flex items-center gap-2 pb-3 border-b border-slate-200 shrink-0">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-              <h3 className="text-xs font-black text-white">{currentLang === "ar" ? "مساعد صندوق المبيعات الفوري" : "Register Assistant Instant Chat"}</h3>
+              <h3 className="text-xs font-black text-slate-800">{currentLang === "ar" ? "مساعد صندوق المبيعات الفوري" : "Register Assistant Instant Chat"}</h3>
             </div>
 
             {/* Chat message logs */}
             <div className="flex-grow overflow-y-auto p-2 space-y-3 my-3 max-h-[230px] text-xs">
               {chatHistory.map((c, idx) => (
                 <div key={idx} className={`flex flex-col ${c.sender === "user" ? "items-start" : "items-end"}`}>
-                  <span className="text-[9px] text-neutral-500 mb-0.5 font-bold">
+                  <span className="text-[9px] text-slate-500 mb-0.5 font-bold">
                     {c.sender === "user" ? (currentLang === "ar" ? "الكاشير" : "Cashier") : (currentLang === "ar" ? "رقيب الأعمال الذكي" : "AI Business Auditor")}
                   </span>
                   <div className={`p-2.5 rounded-2xl max-w-[85%] font-semibold leading-relaxed ${
                     c.sender === "user" 
-                      ? "bg-neutral-800 text-neutral-200 rounded-tl-none" 
-                      : "bg-[#14b8a6]/10 border border-[#14b8a6]/20 text-teal-350 rounded-tr-none"
+                      ? "bg-slate-100 text-slate-700 rounded-tl-none" 
+                      : "bg-[#3f9486]/10 border border-[#3f9486]/20 text-teal-350 rounded-tr-none"
                   }`}>
                     {c.text}
                   </div>
@@ -768,13 +768,13 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
             </div>
 
             {/* Chat Input Field form */}
-            <form onSubmit={handleSendChat} className="flex gap-2 shrink-0 border-t border-neutral-900/60 pt-3">
+            <form onSubmit={handleSendChat} className="flex gap-2 shrink-0 border-t border-slate-200 pt-3">
               <input
                 type="text"
                 placeholder={currentLang === "ar" ? "اسأل الرقيب الذاتي (مثال: كيف أمنع عجز الدرج؟)" : "Ask AI Assistant (e.g., how to prevent discrepancy?)"}
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
-                className="flex-grow bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs font-bold text-white placeholder-neutral-550 focus:outline-none focus:border-brand-primary"
+                className="flex-grow bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs font-bold text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-primary"
               />
               <button
                 type="submit"
@@ -789,16 +789,16 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
       )}
 
       {/* 4. Historic Shift Ledger Table */}
-      <div className="bg-bg-card border border-neutral-900 rounded-3xl p-5 space-y-4">
-        <div className="flex justify-between items-center pb-3 border-b border-neutral-900/60">
-          <h3 className="text-sm font-black text-white">{currentLang === "ar" ? "سجل إغلاق ومطابقة الورديات السابقة (Z-Reports Ledger)" : "Shift Closing & Matching Ledger (Z-Reports)"}</h3>
-          <span className="text-[10px] font-bold text-neutral-500">مؤمن بالكامل</span>
+      <div className="bg-bg-card border border-slate-200 rounded-3xl p-5 space-y-4">
+        <div className="flex justify-between items-center pb-3 border-b border-slate-200">
+          <h3 className="text-sm font-black text-slate-800">{currentLang === "ar" ? "سجل إغلاق ومطابقة الورديات السابقة (Z-Reports Ledger)" : "Shift Closing & Matching Ledger (Z-Reports)"}</h3>
+          <span className="text-[10px] font-bold text-slate-500">مؤمن بالكامل</span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="border-b border-neutral-900 text-neutral-500 font-bold">
+              <tr className="border-b border-slate-200 text-slate-500 font-bold">
                 <th className="pb-2.5">{currentLang === "ar" ? "معرف الوردية" : "Shift ID"}</th>
                 <th className="pb-2.5">{currentLang === "ar" ? "الكاشير المسؤول" : "Cashier"}</th>
                 <th className="pb-2.5">{currentLang === "ar" ? "وقت الفتح والبدء" : "Open Time"}</th>
@@ -810,11 +810,11 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
             </thead>
             <tbody className="divide-y divide-neutral-900/40">
               {shifts.slice().reverse().map((s) => (
-                <tr key={s.id} className="hover:bg-neutral-950/20 transition-colors">
-                  <td className="py-3 font-mono font-bold text-neutral-400">SHF-{s.id.toString().slice(-6)}</td>
-                  <td className="py-3 font-bold text-white">{s.cashierName}</td>
-                  <td className="py-3 text-neutral-400">{new Date(s.openTime).toLocaleString(currentLang === "ar" ? "ar-SA" : "en-US", { hour: "numeric", minute: "numeric", day: "numeric", month: "short" })}</td>
-                  <td className="py-3 font-mono text-neutral-300">{s.startingCash.toFixed(2)} {translatedCurrency}</td>
+                <tr key={s.id} className="hover:bg-white transition-colors">
+                  <td className="py-3 font-mono font-bold text-slate-600">SHF-{s.id.toString().slice(-6)}</td>
+                  <td className="py-3 font-bold text-slate-800">{s.cashierName}</td>
+                  <td className="py-3 text-slate-600">{new Date(s.openTime).toLocaleString(currentLang === "ar" ? "ar-SA" : "en-US", { hour: "numeric", minute: "numeric", day: "numeric", month: "short" })}</td>
+                  <td className="py-3 font-mono text-slate-600">{s.startingCash.toFixed(2)} {translatedCurrency}</td>
                   <td className="py-3 font-mono font-black text-brand-primary">
                     {s.status === "open" ? (
                       <span className="text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded text-[10px] font-bold animate-pulse">
@@ -826,19 +826,19 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
                   </td>
                   <td className="py-3 font-mono">
                     {s.status === "open" ? (
-                      <span className="text-neutral-500">-</span>
+                      <span className="text-slate-500">-</span>
                     ) : s.discrepancy !== undefined ? (
                       <span className={`font-bold px-2 py-0.5 rounded text-[10px] ${
                         s.discrepancy === 0 
                           ? "bg-emerald-500/10 text-brand-emerald" 
                           : s.discrepancy > 0 
-                            ? "bg-blue-500/10 text-blue-400" 
+                            ? "bg-blue-500/10 text-blue-600" 
                             : "bg-red-500/10 text-brand-coral"
                       }`}>
                         {s.discrepancy === 0 ? (currentLang === "ar" ? "مطابق" : "Matched") : `${s.discrepancy > 0 ? "+" : ""}${s.discrepancy.toFixed(2)}`}
                       </span>
                     ) : (
-                      <span className="text-neutral-500">-</span>
+                      <span className="text-slate-500">-</span>
                     )}
                   </td>
                   <td className="py-3 text-left">
@@ -858,7 +858,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
               ))}
               {shifts.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-neutral-500">
+                  <td colSpan={7} className="py-8 text-center text-slate-500">
                     {currentLang === "ar" ? "لم يتم تسجيل أي دورات مبيعات أو ورديات سابقة حتى الآن." : "No shifts recorded yet."}
                   </td>
                 </tr>
@@ -881,11 +881,11 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
             {/* Header Banner */}
             <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 p-5 text-white flex items-center justify-between shadow-md">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white text-2xl shadow-inner shrink-0">
-                  <Unlock size={24} className="text-white" />
+                <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-slate-800 text-2xl shadow-inner shrink-0">
+                  <Unlock size={24} className="text-slate-800" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-black tracking-wide text-white">
+                  <h3 className="text-lg font-black tracking-wide text-slate-800">
                     {currentLang === "ar" ? "تفعيل وفتح وردية مبيعات جديدة" : "Open New Sales Shift"}
                   </h3>
                   <p className="text-xs text-emerald-100 font-bold mt-0.5">
@@ -899,7 +899,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
               <button 
                 type="button"
                 onClick={() => setIsShiftOpenModalOpen(false)}
-                className="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-all cursor-pointer"
+                className="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 text-slate-800 flex items-center justify-center transition-all cursor-pointer"
               >
                 <X size={20} />
               </button>
@@ -1056,27 +1056,27 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
       {/* 2. Blind Close Shift Modal */}
       {isBlindCloseModalOpen && activeShift && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <form onSubmit={handleBlindCloseSubmit} className="bg-bg-card border border-neutral-900 w-full max-w-sm rounded-2xl shadow-2xl p-6 relative text-right flex flex-col">
+          <form onSubmit={handleBlindCloseSubmit} className="bg-bg-card border border-slate-200 w-full max-w-sm rounded-2xl shadow-2xl p-6 relative text-right flex flex-col">
             <button 
               type="button"
               onClick={() => setIsBlindCloseModalOpen(false)}
-              className="absolute top-4 left-4 text-neutral-500 hover:text-white p-1 rounded hover:bg-neutral-900 cursor-pointer"
+              className="absolute top-4 left-4 text-slate-500 hover:text-slate-800 p-1 rounded hover:bg-slate-50 cursor-pointer"
             >
               <X size={18} />
             </button>
 
-            <h3 className="text-sm font-black text-white mb-2 flex items-center gap-1.5 justify-start border-b border-neutral-900 pb-2">
+            <h3 className="text-sm font-black text-slate-800 mb-2 flex items-center gap-1.5 justify-start border-b border-slate-200 pb-2">
               <Lock className="text-brand-coral" size={16} />
               <span>{currentLang === "ar" ? "إغلاق الوردية ومطابقة العهدة" : "Close Shift & Audit Drawer"}</span>
             </h3>
 
-            <p className="text-[10px] text-neutral-500 mb-4 leading-relaxed font-semibold">
+            <p className="text-[10px] text-slate-500 mb-4 leading-relaxed font-semibold">
               {currentLang === "ar" 
                 ? "يرجى جرد الصندوق الفعلي بيدك وإدخال القيمة الإجمالية المعدودة في الحقل أدناه بدقة. سنقوم فوراً بمقارنة القيمة مع الدفاتر للكشف عن العجز أو الزيادة الصافية."
                 : "Count the total physical cash on hand inside your register register and input it below. System will compare with invoices to inspect differences."}
             </p>
 
-            <label className="block text-[10px] font-black text-neutral-450 mb-1">
+            <label className="block text-[10px] font-black text-slate-500 mb-1">
               {currentLang === "ar" ? "المبلغ النقدي المعدود يدوياً بالصندوق (ر.س) *" : "Counted Physical Drawer Cash *"}
             </label>
             <input
@@ -1087,14 +1087,14 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
               placeholder="0.00"
               value={blindCountedCash}
               onChange={(e) => setBlindCountedCash(e.target.value)}
-              className="w-full text-center bg-bg-input border border-neutral-850 px-3 py-2.5 rounded-xl text-sm font-black text-brand-coral font-mono focus:outline-none focus:border-brand-coral placeholder-neutral-550"
+              className="w-full text-center bg-bg-input border border-slate-300 px-3 py-2.5 rounded-xl text-sm font-black text-brand-coral font-mono focus:outline-none focus:border-brand-coral placeholder-slate-400"
             />
 
             <div className="flex gap-2.5 mt-5">
               <button
                 type="button"
                 onClick={() => setIsBlindCloseModalOpen(false)}
-                className="flex-1 py-2.5 bg-neutral-900 hover:bg-neutral-850 text-neutral-400 font-bold text-xs rounded-xl border border-neutral-850 cursor-pointer transition-all"
+                className="flex-1 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold text-xs rounded-xl border border-slate-300 cursor-pointer transition-all"
               >
                 {t.cancelBtn}
               </button>
@@ -1118,7 +1118,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
                 setIsZReportModalOpen(false);
                 setSelectedZShift(null);
               }}
-              className="absolute top-4 left-4 text-neutral-400 hover:text-neutral-900 p-1.5 rounded-lg hover:bg-neutral-100 cursor-pointer"
+              className="absolute top-4 left-4 text-slate-600 hover:text-neutral-900 p-1.5 rounded-lg hover:bg-neutral-100 cursor-pointer"
             >
               <X size={18} />
             </button>
@@ -1129,32 +1129,32 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
                 {storeType === "pharmacy" ? "🔴 Z-Report الصيدلية" : "☕ Z-Report مالي يومي موحد"}
               </span>
               <h2 className="text-base font-black text-neutral-950">{storeName}</h2>
-              <p className="text-[10px] text-neutral-500 mt-1">{address}</p>
+              <p className="text-[10px] text-slate-500 mt-1">{address}</p>
               <p className="text-[10px] font-bold text-neutral-600 mt-1">الرقم الضريبي: {vatNum}</p>
             </div>
 
             {/* Z-Report Title */}
             <div className="text-center py-2 bg-neutral-100 border border-neutral-200 rounded-xl mb-4">
               <h3 className="text-xs font-black text-neutral-900 font-sans">تقرير نهاية الوردية اليومي (Z-Report)</h3>
-              <p className="text-[9px] font-bold text-neutral-500 mt-0.5">الحالة: مغلق وتم جرد ومطابقة النقدية</p>
+              <p className="text-[9px] font-bold text-slate-500 mt-0.5">الحالة: مغلق وتم جرد ومطابقة النقدية</p>
             </div>
 
             {/* Shift Context details */}
-            <div className="text-xs space-y-1.5 border-b pb-4 mb-4 text-neutral-850">
+            <div className="text-xs space-y-1.5 border-b pb-4 mb-4 text-slate-500">
               <div className="flex justify-between">
-                <span className="text-neutral-500 font-sans">معرف الوردية</span>
+                <span className="text-slate-500 font-sans">معرف الوردية</span>
                 <span className="font-mono font-bold text-neutral-900">SHF-{selectedZShift.id.toString().slice(-6)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-neutral-500 font-sans">الكاشير المسؤول</span>
+                <span className="text-slate-500 font-sans">الكاشير المسؤول</span>
                 <span className="font-bold text-neutral-900 font-sans">{selectedZShift.cashierName}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-neutral-500 font-sans">وقت تفعيل الوردية</span>
+                <span className="text-slate-500 font-sans">وقت تفعيل الوردية</span>
                 <span className="font-bold text-neutral-900 font-sans">{selectedZShift.openTime ? new Date(selectedZShift.openTime).toLocaleString("ar-SA") : "-"}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-neutral-500 font-sans">وقت إغلاق الوردية</span>
+                <span className="text-slate-500 font-sans">وقت إغلاق الوردية</span>
                 <span className="font-bold text-neutral-900 font-sans">{selectedZShift.closeTime ? new Date(selectedZShift.closeTime).toLocaleString("ar-SA") : "-"}</span>
               </div>
             </div>
@@ -1164,7 +1164,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
               <h4 className="text-xs font-black text-neutral-900 mb-2 font-sans">📊 الخلاصة والتدفقات المالية للوردية:</h4>
               
               <div className="flex justify-between text-xs">
-                <span className="text-neutral-500 font-sans">الرصيد الافتتاحي للدرج (بداية اليوم)</span>
+                <span className="text-slate-500 font-sans">الرصيد الافتتاحي للدرج (بداية اليوم)</span>
                 <span className="font-bold font-mono text-neutral-950">+{selectedZShift.startingCash.toFixed(2)} {translatedCurrency}</span>
               </div>
 
@@ -1175,7 +1175,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
                 </span>
               </div>
 
-              <div className="flex justify-between text-xs font-black text-neutral-950 pt-2 border-t border-dashed border-neutral-350">
+              <div className="flex justify-between text-xs font-black text-neutral-950 pt-2 border-t border-dashed border-slate-200">
                 <span className="font-sans">الرصيد الدفتري المتوقع بالدرج</span>
                 <span className="font-mono">{selectedZShift.expectedCash?.toFixed(2)} {translatedCurrency}</span>
               </div>
@@ -1194,7 +1194,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
 
               <div className="flex justify-between text-xs">
                 <span className="text-neutral-600 font-sans">الرصيد المتوقع بالدفاتر</span>
-                <span className="font-bold font-mono text-neutral-850">
+                <span className="font-bold font-mono text-slate-500">
                   {selectedZShift.expectedCash?.toFixed(2)} {translatedCurrency}
                 </span>
               </div>
@@ -1228,7 +1228,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
               </button>
               <button
                 onClick={handlePrintZReport}
-                className="flex-1 py-3 bg-neutral-950 hover:bg-neutral-900 text-white font-black text-xs rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-lg shadow-neutral-350 font-sans"
+                className="flex-1 py-3 bg-white hover:bg-slate-50 text-slate-800 font-black text-xs rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-lg shadow-neutral-350 font-sans"
               >
                 <Printer size={14} />
                 <span>طباعة الـ Z-Report 🖨️</span>
@@ -1241,15 +1241,15 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
       {/* 4. Reprint Search Dialog Modal */}
       {isReprintModalOpen && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="bg-bg-card border border-neutral-900 w-full max-w-md rounded-2xl shadow-2xl p-5 relative text-right flex flex-col max-h-[85vh]">
+          <div className="bg-bg-card border border-slate-200 w-full max-w-md rounded-2xl shadow-2xl p-5 relative text-right flex flex-col max-h-[85vh]">
             <button 
               onClick={() => setIsReprintModalOpen(false)}
-              className="absolute top-4 left-4 text-neutral-500 hover:text-white p-1 rounded hover:bg-neutral-900 cursor-pointer"
+              className="absolute top-4 left-4 text-slate-500 hover:text-slate-800 p-1 rounded hover:bg-slate-50 cursor-pointer"
             >
               <X size={18} />
             </button>
 
-            <h3 className="text-sm font-black text-white mb-2.5 flex items-center gap-1.5 justify-start border-b border-neutral-900 pb-2">
+            <h3 className="text-sm font-black text-slate-800 mb-2.5 flex items-center gap-1.5 justify-start border-b border-slate-200 pb-2">
               <Printer className="text-brand-primary" size={16} />
               <span>{currentLang === "ar" ? "البحث وإعادة طباعة أي فاتورة سابقة" : "Search & Reprint Past Invoices"}</span>
             </h3>
@@ -1261,18 +1261,18 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
                 placeholder={currentLang === "ar" ? "ابحث برقم الفاتورة، العميل، أو القيمة الإجمالية..." : "Search by ID, Customer, or total..."}
                 value={reprintSearchQuery}
                 onChange={(e) => setReprintSearchQuery(e.target.value)}
-                className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs font-bold text-white placeholder-neutral-550 focus:outline-none focus:border-brand-primary"
+                className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs font-bold text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-primary"
               />
-              <Search className="absolute left-3.5 top-2.5 text-neutral-500" size={14} />
+              <Search className="absolute left-3.5 top-2.5 text-slate-500" size={14} />
             </div>
 
             {/* List scroll */}
             <div className="flex-grow overflow-y-auto space-y-2 p-1 min-h-[200px]">
               {filteredSalesForReprint.map((s) => (
-                <div key={s.id} className="bg-neutral-950/30 border border-neutral-900 p-3 rounded-xl flex items-center justify-between text-xs">
+                <div key={s.id} className="bg-white border border-slate-200 p-3 rounded-xl flex items-center justify-between text-xs">
                   <div className="leading-tight">
-                    <span className="font-mono font-bold text-neutral-400 block">INV-#{s.id.toString().slice(-6)}</span>
-                    <span className="text-[10px] text-neutral-500 mt-0.5 block">{s.customer || (currentLang === "ar" ? "عميل سفري" : "Walk-in")}</span>
+                    <span className="font-mono font-bold text-slate-600 block">INV-#{s.id.toString().slice(-6)}</span>
+                    <span className="text-[10px] text-slate-500 mt-0.5 block">{s.customer || (currentLang === "ar" ? "عميل سفري" : "Walk-in")}</span>
                   </div>
 
                   <div className="flex items-center gap-3">
@@ -1291,7 +1291,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
               ))}
 
               {filteredSalesForReprint.length === 0 && (
-                <div className="py-12 text-center text-neutral-500 font-semibold">
+                <div className="py-12 text-center text-slate-500 font-semibold">
                   {currentLang === "ar" ? "لا توجد فواتير مطابقة لبحثك." : "No matching invoices."}
                 </div>
               )}
@@ -1299,7 +1299,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
 
             <button
               onClick={() => setIsReprintModalOpen(false)}
-              className="mt-4 w-full py-2 bg-neutral-900 hover:bg-neutral-850 text-neutral-400 font-bold text-xs rounded-xl border border-neutral-850 cursor-pointer"
+              className="mt-4 w-full py-2 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold text-xs rounded-xl border border-slate-300 cursor-pointer"
             >
               {currentLang === "ar" ? "إغلاق النافذة" : "Close Window"}
             </button>
@@ -1311,34 +1311,34 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
       {isReturnModalOpen && activeShift && (
         <div className="fixed inset-0 z-[9900] bg-black/85 flex items-center justify-center p-3 overflow-y-auto animate-fade-in no-print">
           <form onSubmit={handleReturnSubmit} className="bg-bg-card border-2 border-brand-coral/40 rounded-3xl w-full max-w-md overflow-hidden flex flex-col shadow-2xl text-right shrink-0">
-            <div className="p-5 border-b border-neutral-900 flex items-center gap-3 bg-red-950/10">
+            <div className="p-5 border-b border-slate-200 flex items-center gap-3 bg-red-950/10">
               <div className="w-9 h-9 rounded-xl bg-brand-coral/10 text-brand-coral border border-brand-coral/20 flex items-center justify-center">
                 <RefreshCw size={18} className="animate-spin-slow" />
               </div>
               <div className="flex-grow">
-                <h3 className="font-black text-white text-sm">
+                <h3 className="font-black text-slate-800 text-sm">
                   {currentLang === "ar" ? "تسجيل مرتجع مبيعات جديد" : "Register New Sales Return"}
                 </h3>
-                <p className="text-[10px] text-neutral-400">
+                <p className="text-[10px] text-slate-600">
                   {currentLang === "ar" 
                     ? "إرجاع بضاعة مباعة للدرج: يزيد المخزون ويخصم المبلغ تلقائياً لضبط حساب الوردية."
                     : "Return sold products: Restores stock and records cash outflow to align registers."}
                 </p>
               </div>
-              <button type="button" onClick={() => setIsReturnModalOpen(false)} className="text-neutral-500 hover:text-white"><X size={16} /></button>
+              <button type="button" onClick={() => setIsReturnModalOpen(false)} className="text-slate-500 hover:text-slate-800"><X size={16} /></button>
             </div>
 
             <div className="p-5 space-y-4 text-xs">
               {/* Product selection */}
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-neutral-350 block">
+                <label className="text-[11px] font-bold text-slate-600 block">
                   {currentLang === "ar" ? "اختر المنتج المراد إرجاعه *" : "Select product to return *"}
                 </label>
                 <select
                   required
                   value={returnProductId}
                   onChange={(e) => handleProductChange(e.target.value ? parseInt(e.target.value) : "")}
-                  className="w-full bg-bg-input border border-neutral-850 px-3 py-2.5 rounded-xl text-white focus:outline-none focus:border-brand-coral"
+                  className="w-full bg-bg-input border border-slate-300 px-3 py-2.5 rounded-xl text-slate-800 focus:outline-none focus:border-brand-coral"
                 >
                   <option value="">{currentLang === "ar" ? "-- اختر من قائمة المنتجات --" : "-- Choose from product catalog --"}</option>
                   {products
@@ -1354,7 +1354,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 {/* Return quantity */}
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-350 block">
+                  <label className="text-[11px] font-bold text-slate-600 block">
                     {currentLang === "ar" ? "الكمية المرتجعة *" : "Return Qty *"}
                   </label>
                   <input
@@ -1363,13 +1363,13 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
                     required
                     value={returnQty}
                     onChange={(e) => handleQtyChange(parseInt(e.target.value) || 1)}
-                    className="w-full bg-bg-input border border-neutral-850 px-3 py-2.5 rounded-xl text-white font-mono focus:outline-none focus:border-brand-coral"
+                    className="w-full bg-bg-input border border-slate-300 px-3 py-2.5 rounded-xl text-slate-800 font-mono focus:outline-none focus:border-brand-coral"
                   />
                 </div>
 
                 {/* Refund amount */}
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-neutral-350 block">
+                  <label className="text-[11px] font-bold text-slate-600 block">
                     {currentLang === "ar" ? "المبلغ المردود للعميل *" : "Refund Amount *"}
                   </label>
                   <div className="relative">
@@ -1380,9 +1380,9 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
                       placeholder="0.00"
                       value={returnAmount}
                       onChange={(e) => setReturnAmount(e.target.value)}
-                      className="w-full bg-bg-input border border-neutral-850 px-3 py-2.5 rounded-xl text-white font-mono focus:outline-none focus:border-brand-coral text-center"
+                      className="w-full bg-bg-input border border-slate-300 px-3 py-2.5 rounded-xl text-slate-800 font-mono focus:outline-none focus:border-brand-coral text-center"
                     />
-                    <div className="absolute inset-y-0 left-3 flex items-center text-[10px] text-neutral-500 font-bold pointer-events-none">
+                    <div className="absolute inset-y-0 left-3 flex items-center text-[10px] text-slate-500 font-bold pointer-events-none">
                       {translatedCurrency}
                     </div>
                   </div>
@@ -1391,7 +1391,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
 
               {/* Payment Method */}
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-neutral-350 block">
+                <label className="text-[11px] font-bold text-slate-600 block">
                   {currentLang === "ar" ? "طريقة رد وإرجاع القيمة المادية *" : "Refund Settlement Method *"}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -1401,7 +1401,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
                     className={`py-2 px-3 rounded-xl border text-center transition-all cursor-pointer font-bold ${
                       returnPaymentMethod === "cash"
                         ? "bg-brand-coral/10 border-brand-coral text-brand-coral"
-                        : "bg-neutral-900 border-neutral-850 text-neutral-400 hover:text-white"
+                        : "bg-slate-50 border-slate-300 text-slate-600 hover:text-slate-800"
                     }`}
                   >
                     💵 {currentLang === "ar" ? "نقدي من الدرج (كاش)" : "Cash Drawer Out"}
@@ -1411,8 +1411,8 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
                     onClick={() => setReturnPaymentMethod("card")}
                     className={`py-2 px-3 rounded-xl border text-center transition-all cursor-pointer font-bold ${
                       returnPaymentMethod === "card"
-                        ? "bg-blue-500/10 border-blue-500 text-blue-400"
-                        : "bg-neutral-900 border-neutral-850 text-neutral-400 hover:text-white"
+                        ? "bg-blue-500/10 border-blue-500 text-blue-600"
+                        : "bg-slate-50 border-slate-300 text-slate-600 hover:text-white"
                     }`}
                   >
                     💳 {currentLang === "ar" ? "بنكي / شبكة" : "Network Transfer"}
@@ -1422,7 +1422,7 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
 
               {/* Reason */}
               <div className="space-y-1">
-                <label className="text-[11px] font-bold text-neutral-350 block">
+                <label className="text-[11px] font-bold text-slate-600 block">
                   {currentLang === "ar" ? "سبب الارتجاع (اختياري)" : "Return Reason (Optional)"}
                 </label>
                 <input
@@ -1430,12 +1430,12 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
                   placeholder={currentLang === "ar" ? "مثال: البضاعة تالفة، عدم رغبة الزبون..." : "e.g., damaged items, customer changed mind..."}
                   value={returnReason}
                   onChange={(e) => setReturnReason(e.target.value)}
-                  className="w-full bg-bg-input border border-neutral-850 px-3 py-2.5 rounded-xl text-white placeholder-neutral-650 focus:outline-none focus:border-brand-coral"
+                  className="w-full bg-bg-input border border-slate-300 px-3 py-2.5 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-coral"
                 />
               </div>
 
-              <div className="bg-neutral-950/30 border border-neutral-900 p-3 rounded-xl leading-normal text-[10px] text-neutral-450 space-y-1">
-                <p>💡 <span className="font-bold text-white">{currentLang === "ar" ? "التأثير المحاسبي والمخزني لعملية المرتجع:" : "Accounting & Stock Effect:"}</span></p>
+              <div className="bg-white border border-slate-200 p-3 rounded-xl leading-normal text-[10px] text-slate-500 space-y-1">
+                <p>💡 <span className="font-bold text-slate-800">{currentLang === "ar" ? "التأثير المحاسبي والمخزني لعملية المرتجع:" : "Accounting & Stock Effect:"}</span></p>
                 <ul className="list-disc list-inside space-y-0.5">
                   {currentLang === "ar" ? (
                     <>
@@ -1452,11 +1452,11 @@ export const ActiveShiftView: React.FC<ActiveShiftViewProps> = ({
               </div>
             </div>
 
-            <div className="p-4 border-t border-neutral-900 bg-neutral-950/40 flex gap-2">
+            <div className="p-4 border-t border-slate-200 bg-white flex gap-2">
               <button type="submit" className="flex-grow py-3 bg-gradient-to-r from-brand-coral to-rose-500 text-white font-black text-xs rounded-xl shadow-lg hover:brightness-105 active:scale-97 transition-all cursor-pointer">
                 {currentLang === "ar" ? "🔄 اعتماد حركة المرتجع وزيادة المخزون" : "🔄 Process Return & Restore Stock"}
               </button>
-              <button type="button" onClick={() => setIsReturnModalOpen(false)} className="px-5 py-3 bg-neutral-900 border border-neutral-850 text-neutral-450 font-bold rounded-xl text-[11px] cursor-pointer">
+              <button type="button" onClick={() => setIsReturnModalOpen(false)} className="px-5 py-3 bg-slate-50 border border-slate-300 text-slate-500 font-bold rounded-xl text-[11px] cursor-pointer">
                 {currentLang === "ar" ? "إلغاء التراجع" : "Cancel"}
               </button>
             </div>

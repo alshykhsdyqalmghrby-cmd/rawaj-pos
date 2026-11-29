@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Sidebar } from "./components/Sidebar";
 import { AuthScreen } from "./components/AuthScreen";
+import { InstallAppBanner } from "./components/InstallAppBanner";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 import { AdminPanelModal } from "./components/AdminPanelModal";
 import { ReceiptModal } from "./components/ReceiptModal";
@@ -21,12 +22,15 @@ import { ReportsView } from "./components/ReportsView";
 import { EmployeesView } from "./components/EmployeesView";
 import { SuppliersView } from "./components/SuppliersView";
 import { DebtsView } from "./components/DebtsView";
+import { InsightsView } from "./components/InsightsView";
 import { CashboxView } from "./components/CashboxView";
 import { SupportView } from "./components/SupportView";
 import { SubscriptionPlansView } from "./components/SubscriptionPlansView";
+import { SubscriptionReminderModal } from "./components/SubscriptionReminderModal";
 import { UnifiedPaymentsView } from "./components/UnifiedPaymentsView";
 import { ActiveShiftView } from "./components/ActiveShiftView";
 import { ScaleView } from "./components/ScaleView";
+import { OffersMarketingView } from "./components/OffersMarketingView";
 
 import { 
   PlusCircle, 
@@ -43,6 +47,10 @@ import {
   Save,
   CheckCircle2,
   Menu,
+  LayoutDashboard,
+  Gavel,
+  Factory,
+  BookOpen,
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
@@ -60,19 +68,43 @@ import {
   Download,
   Copy,
   Layers,
-  ArrowDownToLine
+  ArrowDownToLine,
+  Bell
 } from "lucide-react";
 import QRCode from "qrcode";
-import { Account, Product, Sale, SuspendedInvoice, Debt, Employee, AttendanceLog, Supplier, PurchaseOrder, CashTransaction, Shift, Settings, TaxClass, InvoiceItem, AppNotification, normalizeBarcode, StoreBackupData } from "./types";
+import { Account, Product, Sale, SuspendedInvoice, Debt, Employee, AttendanceLog, Supplier, PurchaseOrder, CashTransaction, Shift, Settings, TaxClass, InvoiceItem, AppNotification, normalizeBarcode, StoreBackupData, SpecialOffer, StoreCustomer } from "./types";
 import { DEFAULT_TAX_CLASSES } from "./data";
 import { TRANSLATIONS, LanguageCode } from "./translations";
 import { ARAB_COUNTRIES, GLOBAL_COUNTRIES, CountryConfig, getCountryLanguage } from "./countries";
 import { CountrySelectorModal } from "./components/CountrySelectorModal";
-import { getBaseApiUrl, robustFetch } from "./utils/api";
+import { getBaseApiUrl, robustFetch, getDeviceId } from "./utils/api";
 import { safeStorage } from "./utils/storage";
-import { createStoreBackupPayload, downloadBackupJsonFile } from "./utils/backupManager";
+import { createStoreBackupPayload, downloadBackupJsonFile, setBackupExtras } from "./utils/backupManager";
+import { DocumentsView } from "./components/DocumentsView";
+import { AccessModal } from "./components/AccessModal";
+import { TeamPanel } from "./components/TeamPanel";
+import { HUBS, PAGE_LABEL, hubOf, DOC_PAGES } from "./utils/hubs";
+import { ACTIVITIES, activityOf, hubsFor, hubOfIn, allHubsCombined } from "./utils/activities";
+import { EMPTY_BIZ } from "./utils/bizTypes";
+import type { BizData } from "./utils/bizTypes";
+import { LegalView } from "./components/LegalView";
+import { ProjectsView } from "./components/ProjectsView";
+import { ClinicView } from "./components/ClinicView";
+import { QuotesView } from "./components/QuotesView";
+import { FactoryView } from "./components/FactoryView";
+import { AccountingView } from "./components/AccountingView";
+import { DashboardView } from "./components/DashboardView";
+import { InvoicesView } from "./components/InvoicesView";
+import { CustomersView } from "./components/CustomersView";
+import { ExpensesView } from "./components/ExpensesView";
+import { BranchesView } from "./components/BranchesView";
+import { useCloudSync } from "./utils/useCloudSync";
+import { MAIN_BRANCH_ID, applyBranchDelta, transferStock, setBranchCount, branchStock } from "./utils/branches";
+import { employeePages, canAccess } from "./utils/permissions";
+import type { SaleReturn, Quote, StockTake, AuditEntry } from "./types";
 import { GLOBAL_TIMEZONES, formatStoreDateTime, formatStoreDateOnly, formatStoreTimeOnly } from "./utils/dateTimeHelper";
 import { STORE_LOGO_PRESETS, getStoreLogoPresetById } from "./utils/storeLogos";
+import { getActiveProductOffer } from "./utils/offers";
 
 const appLocalT: Record<string, Record<string, string>> = {
   trialRemainingDays: {
@@ -84,12 +116,12 @@ const appLocalT: Record<string, Record<string, string>> = {
     es: "⏳ Prueba gratuita: quedan {days} días"
   },
   activeNexusPlan: {
-    ar: "🚀 باقة برق كاشير النشطة ($5)",
-    en: "🚀 Active BARQ Plan ($5)",
-    fr: "🚀 Forfait BARQ Actif ($5)",
-    de: "🚀 VIP BARQ-Paket Aktiv ($5)",
-    hi: "🚀 सक्रिय बर्क पैक ($5)",
-    es: "🚀 Paquete BARQ Activo ($5)"
+    ar: "🚀 باقة رواج النشطة ($5)",
+    en: "🚀 Active Rawaj Plan ($5)",
+    fr: "🚀 Forfait Rawaj Actif ($5)",
+    de: "🚀 VIP Rawaj-Paket Aktiv ($5)",
+    hi: "🚀 सक्रिय रवाज पैक ($5)",
+    es: "🚀 Paquete Rawaj Activo ($5)"
   },
   stealthAdminLabel: {
     ar: "🔒 تفعيل وضع الإخفاء التام للوحة المدير العام",
@@ -233,28 +265,76 @@ export default function App() {
     }) || accounts[currentTenant] || null;
   }, [accounts, currentTenant]);
 
-  const isStoreSubscribed = Boolean(
-    activeAccount?.isSubscribed ||
-    activeAccount?.tier === "lifetime" ||
-    activeAccount?.tier === "yearly" ||
-    activeAccount?.subscriptionExpiresAt === "lifetime" ||
-    activeAccount?.subscriptionStatus === "active" ||
-    (activeAccount?.trialEndDate && new Date(activeAccount.trialEndDate).getTime() > Date.now())
-  );
+  const isSuperAdmin = useMemo(() => {
+    if (!currentTenant) return false;
+    const cleanTenant = String(currentTenant).replace(/\D/g, "");
+    const cleanPhone = String(activeAccount?.phone || "").replace(/\D/g, "");
+    const storeN = String(activeAccount?.storeName || "").trim();
+    return cleanTenant === "01003444138" || cleanPhone === "01003444138" || storeN.includes("متجر برق الرئيسي") || storeN.includes("متجر رواج الرئيسي");
+  }, [currentTenant, activeAccount]);
 
-  const isStoreLifetime = Boolean(
-    activeAccount?.tier === "lifetime" ||
-    activeAccount?.subscriptionExpiresAt === "lifetime" ||
-    (activeAccount?.trialEndDate && (new Date(activeAccount.trialEndDate).getTime() - Date.now() > 5 * 365 * 24 * 60 * 60 * 1000))
-  );
+  const isStoreLifetime = useMemo(() => {
+    if (isSuperAdmin) return true;
+    if (activeAccount?.tier === "lifetime" || activeAccount?.subscriptionExpiresAt === "lifetime") return true;
+    if (activeAccount?.subscriptionEnd && (activeAccount.subscriptionEnd - Date.now() > 5 * 365 * 24 * 60 * 60 * 1000)) return true;
+    return false;
+  }, [isSuperAdmin, activeAccount]);
+
+  const isStoreSubscribed = useMemo(() => {
+    if (isSuperAdmin || isStoreLifetime) return true;
+    if (!activeAccount) return false;
+    const isPaidTier = activeAccount.tier && activeAccount.tier !== "free";
+    if (isPaidTier) {
+      if (activeAccount.subscriptionExpiresAt && activeAccount.subscriptionExpiresAt !== "lifetime") {
+        return new Date(activeAccount.subscriptionExpiresAt).getTime() > Date.now();
+      }
+      if (activeAccount.subscriptionEnd) {
+        return activeAccount.subscriptionEnd > Date.now();
+      }
+      return activeAccount.isSubscribed && activeAccount.subscriptionStatus === "active";
+    }
+    return false;
+  }, [isSuperAdmin, isStoreLifetime, activeAccount]);
+
+  const isTrialExpired = useMemo(() => {
+    if (isSuperAdmin || isStoreLifetime || isStoreSubscribed) return false;
+    if (!activeAccount) return false;
+    if (!activeAccount.trialEndDate) return false;
+    return new Date(activeAccount.trialEndDate).getTime() <= Date.now();
+  }, [isSuperAdmin, isStoreLifetime, isStoreSubscribed, activeAccount]);
 
   // Active page view
-  const [activePage, setActivePage] = useState<string>("pos");
+  const [activePage, setActivePage] = useState<string>("dashboard");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [paymentsInitialTab, setPaymentsInitialTab] = useState<string>("ai_insights");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isCompactHeight, setIsCompactHeight] = useState(false);
   const [forcePrivacyModal, setForcePrivacyModal] = useState(false);
+
+  // If trial is expired, restrict access to pricing_plans view
+  useEffect(() => {
+    if (isTrialExpired && activePage !== "pricing_plans" && activePage !== "support") {
+      setActivePage("pricing_plans");
+    }
+  }, [isTrialExpired, activePage]);
+
+  const handleNavigateSafely = (page: string) => {
+    if (isTrialExpired && page !== "pricing_plans" && page !== "support") {
+      alert(
+        currentLang === "ar"
+          ? "⚠️ انتهت الفترة التجريبية المجانية لمتجرك! يرجى إدخال كود التفعيل الممنوح لك من المدير للمتابعة."
+          : "⚠️ Your free trial has expired! Please enter your activation code to continue."
+      );
+      setActivePage("pricing_plans");
+      setMobileMenuOpen(false);
+      return;
+    }
+    if (page === "unified_payments") {
+      setPaymentsInitialTab("ai_insights");
+    }
+    setActivePage(page);
+    setMobileMenuOpen(false);
+  };
 
   // Current states (Per Tenant, loaded on login)
   const [products, setProducts] = useState<Product[]>([]);
@@ -268,6 +348,17 @@ export default function App() {
   const [transactions, setTransactions] = useState<CashTransaction[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [customReports, setCustomReports] = useState<AppNotification[]>([]);
+  const [offers, setOffers] = useState<SpecialOffer[]>([]);
+  const [customers, setCustomers] = useState<StoreCustomer[]>([]);
+  const [activeBranchId, setActiveBranchIdState] = useState<string>(() => safeStorage.getItem("nx_active_branch") || MAIN_BRANCH_ID);
+  const setActiveBranchId = (id: string) => { setActiveBranchIdState(id); safeStorage.setItem("nx_active_branch", id); };
+  const [activeEmpId, setActiveEmpId] = useState<number | null>(null);
+  const [isAccessOpen, setIsAccessOpen] = useState(false);
+  const [returns, setReturns] = useState<SaleReturn[]>([]);
+  const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [stockTakes, setStockTakes] = useState<StockTake[]>([]);
+  const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
+  const [biz, setBiz] = useState<BizData>(EMPTY_BIZ);
   const [settings, setSettings] = useState<Settings>({
     taxRate: 15,
     storeName: "متجري",
@@ -289,13 +380,7 @@ export default function App() {
   const [invoice, setInvoice] = useState<InvoiceItem[]>([]);
 
   // Modal displays
-  const [isAdminOpen, setIsAdminOpen] = useState(() => {
-    try {
-      return safeStorage.getItem("nx_active_tenant") === "01003444138";
-    } catch {
-      return false;
-    }
-  });
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
   const [activeReceiptSale, setActiveReceiptSale] = useState<Sale | null>(null);
   const [receiptAutoPrint, setReceiptAutoPrint] = useState(false);
@@ -448,6 +533,7 @@ export default function App() {
   };
 
   const getTrialDaysRemaining = () => {
+    if (isSuperAdmin || isStoreLifetime || isStoreSubscribed) return 999;
     const activeAcc = (Object.values(accounts) as Account[]).find((a) => a.tenantId === currentTenant);
     if (!activeAcc) return 0;
     if (activeAcc.isSubscribed) return 0;
@@ -456,12 +542,47 @@ export default function App() {
     return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
   };
 
+  // Days remaining on an already-active paid subscription (null if not
+  // subscribed, or lifetime). Used to decide whether the renewal reminder
+  // below should fire for stores whose paid plan is close to running out.
+  const getSubscriptionDaysUntilExpiry = (): number | null => {
+    if (!activeAccount?.subscriptionExpiresAt || activeAccount.subscriptionExpiresAt === "lifetime") return null;
+    const diff = new Date(activeAccount.subscriptionExpiresAt).getTime() - Date.now();
+    return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
+  };
+
+  // Daily "subscribe / renew" reminder popup (dismissible - not the hard
+  // trial-expired lock below). Fires once every 24 hours for any store that
+  // either hasn't subscribed yet (still on the free trial) or whose paid
+  // subscription expires within a week, so it doesn't just vanish once
+  // shown and keeps nudging until the owner activates or renews.
+  const [showSubReminder, setShowSubReminder] = useState(false);
+  useEffect(() => {
+    if (isSuperAdmin || isStoreLifetime || isTrialExpired || !activeAccount) return;
+    const daysUntilExpiry = getSubscriptionDaysUntilExpiry();
+    const dueForReminder = !isStoreSubscribed || (daysUntilExpiry !== null && daysUntilExpiry <= 7);
+    if (!dueForReminder) return;
+
+    const reminderKey = `barq_sub_reminder_last_${activeAccount.phone || currentTenant || "store"}`;
+    const check = () => {
+      const last = Number(localStorage.getItem(reminderKey) || 0);
+      if (Date.now() - last >= 24 * 60 * 60 * 1000) {
+        localStorage.setItem(reminderKey, String(Date.now()));
+        setShowSubReminder(true);
+      }
+    };
+    check();
+    const id = setInterval(check, 30 * 60 * 1000); // re-check every 30 min, in case the app stays open past the 24h mark
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSuperAdmin, isStoreLifetime, isTrialExpired, isStoreSubscribed, activeAccount?.phone, currentTenant]);
+
   // Backdoor Secret Activations for general manager panel to prevent tampering
   const [logoClicks, setLogoClicks] = useState(0);
 
   const handleLogoClick = () => {
     // Only super manager (01003444138) can open admin panel
-    if (currentTenant !== "01003444138") return;
+    if (!isSuperAdmin) return;
     if (settings.stealthAdminMode) return;
     setLogoClicks((prev) => {
       const next = prev + 1;
@@ -478,13 +599,13 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("admin") === "true" || params.get("manager") === "true" || params.has("adminpanel")) {
       const activeTenant = safeStorage.getItem("nx_active_tenant");
-      if (activeTenant === "01003444138") {
+      if (isSuperAdmin || activeTenant === "01003444138") {
         setIsAdminOpen(true);
       }
       // Clean query search parameters so clerks cannot see them in URL history
       window.history.replaceState({}, document.title, window.location.pathname);
     }
-  }, [currentTenant]);
+  }, [currentTenant, isSuperAdmin]);
 
   // Handling redirection returns from Stripe Checkout
   useEffect(() => {
@@ -560,7 +681,7 @@ export default function App() {
               alert(
                 currentLang === "ar"
                   ? `🎉 تهانينا! تم تفعيل اشتراكك بنجاح في باقة [${planNameAr}] حتى تاريخ: ${planId === 'lifetime' ? 'صلاحية غير محدودة (مدى الحياة)' : new Date(expirationDate).toLocaleDateString("ar-SA")}. شكراً لثقتك بنا!`
-                  : `🎉 Congratulations! Your subscription for package [${planId || "monthly"}] is now active! Thank you for choosing BARQ CASHIER!`
+                  : `🎉 Congratulations! Your subscription for package [${planId || "monthly"}] is now active! Thank you for choosing Rawaj!`
               );
               
               // Direct navigation to home POS workspace
@@ -598,7 +719,7 @@ export default function App() {
   useEffect(() => {
     const handleAdminKeys = (e: KeyboardEvent) => {
       // Strictly restrict shortcuts to the general manager account (01003444138)
-      if (currentTenant !== "01003444138") return;
+      if (!isSuperAdmin) return;
 
       // If stealth mode is off, allow old backdoor shortcut Ctrl + Shift + A
       if (!settings.stealthAdminMode) {
@@ -616,7 +737,7 @@ export default function App() {
     };
     window.addEventListener("keydown", handleAdminKeys);
     return () => window.removeEventListener("keydown", handleAdminKeys);
-  }, [settings.stealthAdminMode, currentTenant]);
+  }, [settings.stealthAdminMode, currentTenant, isSuperAdmin]);
 
   // Running digital clock synchronized with store timezone & date/time preferences
   const [currentTime, setCurrentTime] = useState("");
@@ -760,9 +881,85 @@ export default function App() {
       }
     }
 
-    // 7. Prepend custom sent reports (End of Day & Comprehensive Month reports)
+    // 7. Upcoming appointments: legal sessions, project milestones, clinic appointments
+    // (activity-aware — only the records that exist for this store's business type)
+    const todayIso = todayStr;
+    const soonIso = new Date(todayTime + 2 * 86400000).toISOString().split("T")[0];
+    biz.sessions.filter((s) => !s.done && s.date <= soonIso).forEach((s) => {
+      const c = biz.cases.find((x) => x.id === s.caseId);
+      const overdue = s.date < todayIso;
+      list.push({
+        id: `session-${s.id}`,
+        type: overdue ? "danger" : "warning",
+        title: overdue ? (currentLang === "ar" ? "جلسة فاتت دون تسجيل" : "Session passed unrecorded") : (currentLang === "ar" ? "موعد جلسة قريب" : "Upcoming session"),
+        message: currentLang === "ar" ? `جلسة قضية ${c ? (c.no ? c.no + " — " : "") + c.title : ""} بتاريخ ${s.date}${s.time ? ` الساعة ${s.time}` : ""}${s.place ? ` في ${s.place}` : ""}.` : `Session for ${c?.title || ""} on ${s.date}${s.time ? ` at ${s.time}` : ""}.`,
+        timestamp: s.date,
+        icon: "Clock"
+      });
+    });
+    biz.milestones.filter((m) => !m.done && m.date <= soonIso).forEach((m) => {
+      const p = biz.projects.find((x) => x.id === m.projectId);
+      const overdue = m.date < todayIso;
+      list.push({
+        id: `milestone-${m.id}`,
+        type: overdue ? "danger" : "warning",
+        title: overdue ? (currentLang === "ar" ? "مرحلة متأخرة" : "Milestone overdue") : (currentLang === "ar" ? "مرحلة مشروع قريبة" : "Upcoming milestone"),
+        message: currentLang === "ar" ? `"${m.title}" لمشروع ${p ? (p.no ? p.no + " — " : "") + p.title : ""} بتاريخ ${m.date}.` : `"${m.title}" for ${p?.title || ""} on ${m.date}.`,
+        timestamp: m.date,
+        icon: "Clock"
+      });
+    });
+    biz.appointments.filter((a) => !a.done && a.date <= soonIso).forEach((a) => {
+      const pt = biz.patients.find((x) => x.id === a.patientId);
+      const overdue = a.date < todayIso;
+      list.push({
+        id: `appointment-${a.id}`,
+        type: overdue ? "danger" : "warning",
+        title: overdue ? (currentLang === "ar" ? "موعد مريض فائت" : "Missed appointment") : (currentLang === "ar" ? "موعد مريض قريب" : "Upcoming appointment"),
+        message: currentLang === "ar" ? `موعد ${pt?.name || ""} بتاريخ ${a.date}${a.time ? ` الساعة ${a.time}` : ""}${a.reason ? ` — ${a.reason}` : ""}.` : `Appointment for ${pt?.name || ""} on ${a.date}${a.time ? ` at ${a.time}` : ""}.`,
+        timestamp: a.date,
+        icon: "Clock"
+      });
+    });
+
+    // 8. Store / product setup issues — quick sanity checks so nothing slips
+    // through unnoticed when a product or the store itself isn't fully configured
+    const activeProducts = products.filter((p) => !p.is_deleted);
+    const noPriceCount = activeProducts.filter((p) => !p.price || p.price <= 0).length;
+    if (noPriceCount > 0) {
+      list.push({
+        id: "setup-no-price",
+        type: "warning",
+        title: currentLang === "ar" ? "منتجات بدون سعر بيع" : "Products missing a price",
+        message: currentLang === "ar" ? `يوجد ${noPriceCount} منتج بدون سعر بيع محدد، ما قد يمنع بيعه بشكل صحيح.` : `${noPriceCount} product(s) have no sale price set.`,
+        timestamp: currentLang === "ar" ? "إعداد المنتجات" : "Product setup",
+        icon: "AlertTriangle"
+      });
+    }
+    if (!settings.storeName?.trim()) {
+      list.push({
+        id: "setup-no-store-name",
+        type: "warning",
+        title: currentLang === "ar" ? "اسم المتجر غير مُعد" : "Store name not set",
+        message: currentLang === "ar" ? "أضف اسم المتجر من الإعدادات ليظهر بشكل صحيح في الفواتير والمستندات." : "Add your store name in Settings so it appears correctly on invoices and documents.",
+        timestamp: currentLang === "ar" ? "إعداد المتجر" : "Store setup",
+        icon: "AlertTriangle"
+      });
+    }
+    if ((settings.taxRate || 0) > 0 && !(settings as any).vatNum?.trim?.()) {
+      list.push({
+        id: "setup-no-tax-number",
+        type: "warning",
+        title: currentLang === "ar" ? "الرقم الضريبي غير مُضاف" : "Tax number not set",
+        message: currentLang === "ar" ? "متجرك يحتسب ضريبة قيمة مضافة لكن الرقم الضريبي غير مُسجّل في الإعدادات." : "VAT is enabled but no tax registration number is set in Settings.",
+        timestamp: currentLang === "ar" ? "إعداد المتجر" : "Store setup",
+        icon: "AlertTriangle"
+      });
+    }
+
+    // 9. Prepend custom sent reports (End of Day & Comprehensive Month reports)
     return [...customReports, ...list];
-  }, [products, debts, suspended, purchases, shifts, settings.currency, currentLang, customReports, currentTime]);
+  }, [products, debts, suspended, purchases, shifts, settings.currency, settings.storeName, settings.taxRate, currentLang, customReports, currentTime, biz]);
 
   const unreadNotificationsCount = useMemo(() => {
     return notifications.filter(n => !seenNotificationIds.includes(n.id)).length;
@@ -849,6 +1046,13 @@ export default function App() {
       setTransactions(get("transactions", []));
       setShifts(get("shifts", []));
       setCustomReports(get("custom_reports", []));
+      setOffers(get("offers", []));
+      setCustomers(get("customers", []));
+      setReturns(get("returns", []));
+      setQuotes(get("quotes", []));
+      setStockTakes(get("stocktakes", []));
+      setAuditLog(get("audit", []));
+      setBiz({ ...EMPTY_BIZ, ...get("biz", EMPTY_BIZ) });
       
       const savedAccounts = JSON.parse(safeStorage.getItem("accounts") || "{}");
       const accInfo = Object.values(savedAccounts).find((a: any) => a.tenantId === tenantId) as Account | undefined;
@@ -911,6 +1115,13 @@ export default function App() {
       set("transactions", transactions);
       set("shifts", shifts);
       set("custom_reports", customReports);
+      set("offers", offers);
+      set("customers", customers);
+      set("returns", returns);
+      set("quotes", quotes);
+      set("stocktakes", stockTakes);
+      set("audit", auditLog);
+      set("biz", biz);
       set("settings", updatedSettings || settings);
       set("customNavLabels", customNavLabels);
       set("selectedStickers", selectedStickers);
@@ -924,7 +1135,11 @@ export default function App() {
     if (currentTenant && stateTenantRef.current === currentTenant) {
       saveTenantData(currentTenant);
     }
-  }, [sales, suspended, debts, employees, attendance, suppliers, purchases, transactions, shifts, customReports, customNavLabels, selectedStickers, settings, products]);
+  }, [sales, suspended, debts, employees, attendance, suppliers, purchases, transactions, shifts, customReports, customNavLabels, selectedStickers, settings, products, offers, customers, returns, quotes, stockTakes, auditLog, biz]);
+
+  useEffect(() => {
+    setBackupExtras({ returns, quotes, stockTakes, auditLog });
+  }, [returns, quotes, stockTakes, auditLog]);
 
   // Initial Startup
   useEffect(() => {
@@ -935,24 +1150,6 @@ export default function App() {
       // Actively purge the demo account "500000000" if present on startup
       if (parsed["500000000"]) {
         delete parsed["500000000"];
-      }
-
-      // Ensure account 01026867554 with code 394979 is active for 1 full year
-      if (!parsed["01026867554"] || parsed["01026867554"].code !== "394979") {
-        parsed["01026867554"] = {
-          phone: "01026867554",
-          code: "394979",
-          tenantId: "01026867554",
-          storeName: "حساب متجر (01026867554)",
-          storeType: "بقالة وتجزئة",
-          createdAt: new Date().toISOString(),
-          email: "pos01026867554@nexuspos.com",
-          trialStartDate: new Date().toISOString(),
-          trialEndDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
-          isSubscribed: true,
-          subscriptionStatus: "active",
-          suspended: false
-        };
       }
 
       safeStorage.setItem("accounts", JSON.stringify(parsed));
@@ -991,13 +1188,6 @@ export default function App() {
       if (activeTenant) {
         setCurrentTenant(activeTenant);
         loadTenantData(activeTenant);
-        
-        // If the tenant is brand new or has no products, launch onboarding/welcome wizard
-        const prodKey = `nx_t${activeTenant}_products`;
-        const existing = safeStorage.getItem(prodKey);
-        if (!existing || JSON.parse(existing).length === 0) {
-          setOnboardingOpen(true);
-        }
       }
     } catch (e) {
       console.warn("Setup fail", e);
@@ -1178,6 +1368,13 @@ export default function App() {
         const nextCustomNavLabels = backup.customNavLabels || customNavLabels;
         const nextSelectedStickers = backup.selectedStickers || selectedStickers;
 
+        const nextOffers = backup.offers || [];
+        const nextCustomers = backup.customers || [];
+
+        setReturns(backup.returns || []);
+        setQuotes(backup.quotes || []);
+        setStockTakes(backup.stockTakes || []);
+        setAuditLog(backup.auditLog || []);
         setProducts(nextProducts);
         setSales(nextSales);
         setSuspended(nextSuspended);
@@ -1189,6 +1386,8 @@ export default function App() {
         setTransactions(nextTransactions);
         setShifts(nextShifts);
         setCustomReports(nextCustomReports);
+        setOffers(nextOffers);
+        setCustomers(nextCustomers);
         setSettings(nextSettings);
         setCustomNavLabels(nextCustomNavLabels);
         setSelectedStickers(nextSelectedStickers);
@@ -1212,6 +1411,12 @@ export default function App() {
         set("transactions", nextTransactions);
         set("shifts", nextShifts);
         set("custom_reports", nextCustomReports);
+        set("offers", nextOffers);
+        set("customers", nextCustomers);
+        set("returns", backup.returns || []);
+        set("quotes", backup.quotes || []);
+        set("stocktakes", backup.stockTakes || []);
+        set("audit", backup.auditLog || []);
         set("settings", nextSettings);
         set("customNavLabels", nextCustomNavLabels);
         set("selectedStickers", nextSelectedStickers);
@@ -1253,9 +1458,10 @@ export default function App() {
     const doLocalFallbackRegister = () => {
       console.log("Using local offline fallback for registration...");
       const nowStr = new Date().toISOString();
-      const isYearly = code.trim().toLowerCase().replace(/[\s.-]/g, "") === "394979ss" || code.trim() === "394979 Ss" || code.trim() === "394979Ss";
-      const durationMs = isYearly ? 365 * 24 * 60 * 60 * 1000 : 30 * 24 * 60 * 60 * 1000;
-      const trialEndDate = new Date(new Date().getTime() + durationMs).toISOString();
+      const cleanPhone = phone.trim().replace(/[\s+()-]/g, "");
+      const isSuperAdminAccount = cleanPhone === "01003444138";
+      const durationMs = isSuperAdminAccount ? 100 * 365 * 24 * 60 * 60 * 1000 : 15 * 24 * 60 * 60 * 1000;
+      const trialEndDate = new Date(Date.now() + durationMs).toISOString();
       
       const localAccount: Account = {
         phone,
@@ -1267,8 +1473,10 @@ export default function App() {
         email: email.trim().toLowerCase(),
         trialStartDate: nowStr,
         trialEndDate: trialEndDate,
-        isSubscribed: isYearly,
-        subscriptionStatus: isYearly ? "active" : "trialing",
+        tier: isSuperAdminAccount ? "lifetime" : "free",
+        isSubscribed: isSuperAdminAccount,
+        subscriptionStatus: isSuperAdminAccount ? "active" : "trialing",
+        subscriptionExpiresAt: isSuperAdminAccount ? "lifetime" : trialEndDate,
         suspended: false
       };
 
@@ -1285,6 +1493,7 @@ export default function App() {
         address: "المنطقة الغربية، بجدة",
         lowStockAlert: 5,
         storeType,
+        activityLocked: true,
         allowNegStock: false,
         currency: "ر.س",
         priceIncludesTax: true,
@@ -1330,7 +1539,7 @@ export default function App() {
     robustFetch("/api/auth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phone, email, code, storeName, storeType })
+      body: JSON.stringify({ phone, email, code, storeName, storeType, deviceId: getDeviceId() })
     })
       .then(async res => {
         if (!res.ok) {
@@ -1371,6 +1580,7 @@ export default function App() {
           address: "المنطقة الغربية، بجدة",
           lowStockAlert: 5,
           storeType,
+          activityLocked: true,
           allowNegStock: false,
           currency: "ر.س",
           priceIncludesTax: true,
@@ -1533,8 +1743,8 @@ export default function App() {
 
       // Remove specific database storage chunks in the browser
       const prefix = `nx_t${acc.tenantId}_`;
-      Object.keys(localStorage).forEach((k) => {
-        if (k.startsWith(prefix)) localStorage.removeItem(k);
+      safeStorage.keys().forEach((k) => {
+        if (k.startsWith(prefix)) safeStorage.removeItem(k);
       });
 
       // Synchronize deletion permanently with the server-side database
@@ -1644,6 +1854,9 @@ export default function App() {
     const isWeighted = p.isWeighted || false;
     const unit = customUnit || p.unit || (isWeighted ? "kg" : "piece");
 
+    const offerInfo = getActiveProductOffer(p, offers);
+    const effectivePrice = offerInfo.hasOffer ? offerInfo.offerPrice : p.price;
+
     // Instant state update for 60fps mobile responsiveness
     if (existIdx >= 0) {
       setInvoice((prevInvoice) => {
@@ -1651,6 +1864,11 @@ export default function App() {
         const newQty = customQty !== undefined ? Number((updated[existIdx].qty + customQty).toFixed(3)) : Number((updated[existIdx].qty + 1).toFixed(3));
         updated[existIdx] = { 
           ...updated[existIdx], 
+          price: effectivePrice,
+          originalPrice: p.price,
+          offerDiscount: offerInfo.hasOffer ? (p.price - effectivePrice) : 0,
+          offerId: offerInfo.activeOffer?.id,
+          offerTitle: offerInfo.activeOffer?.title,
           qty: newQty,
           isWeighted,
           unit
@@ -1664,7 +1882,11 @@ export default function App() {
           id: p.id,
           name: p.name,
           emoji: p.emoji || "📦",
-          price: p.price,
+          price: effectivePrice,
+          originalPrice: p.price,
+          offerDiscount: offerInfo.hasOffer ? (p.price - effectivePrice) : 0,
+          offerId: offerInfo.activeOffer?.id,
+          offerTitle: offerInfo.activeOffer?.title,
           qty: addedQty,
           maxQty: p.qty,
           taxRate: p.taxRate,
@@ -1772,7 +1994,7 @@ export default function App() {
       extra: extraAmt,
       total: finalTotal,
       date: new Date().toISOString(),
-      cashier: settings.cashierName,
+      cashier: actorName,
       paidAmount,
       changeAmount,
       shiftId: activeShift?.id
@@ -1782,7 +2004,7 @@ export default function App() {
     const updatedProds = products.map((p) => {
       const item = invoice.find((x) => x.id === p.id);
       if (item) {
-        return { ...p, qty: Math.max(0, p.qty - item.qty) };
+        return applyBranchDelta(p, activeBranchId, -item.qty, !settings.allowNegStock);
       }
       return p;
     });
@@ -1790,6 +2012,7 @@ export default function App() {
     setProducts(updatedProds);
     const updatedSales = [...sales, payout];
     setSales(updatedSales);
+    logAudit("بيع", `فاتورة ${invoiceNum} — ${finalTotal} (${method})`);
     setInvoice([]);
 
     // Record cash in ledger
@@ -1914,11 +2137,108 @@ export default function App() {
   };
 
   // SAVE PRODUCT INVENTORY
+  const activeEmp = activeEmpId !== null ? employees.find((e) => e.id === activeEmpId) || null : null;
+  const allowedPages = employeePages(activeEmp);
+  const actorName = activeEmp ? activeEmp.name : (settings.cashierName || "");
+
+  useEffect(() => {
+    if (!canAccess(allowedPages, activePage)) {
+      const first = ["dashboard", "pos", "invoices", "inventory", "reports", "support"].find((k) => canAccess(allowedPages, k));
+      if (first) setActivePage(first);
+    }
+  }, [allowedPages, activePage]);
+
+  const logAudit = (action: string, detail: string) => {
+    const entry: AuditEntry = { id: Date.now() + Math.floor(Math.random() * 1000), at: new Date().toISOString(), user: actorName, action, detail };
+    setAuditLog((prev) => [...prev.slice(-1999), entry]);
+  };
+
+  const handleCreateReturn = (r: Omit<SaleReturn, "id" | "date">) => {
+    const rec: SaleReturn = { ...r, id: Date.now(), date: new Date().toISOString() };
+    setReturns((prev) => [...prev, rec]);
+    setProducts((prev) => prev.map((p) => {
+      const line = r.items.find((x) => x.id === p.id);
+      return line ? applyBranchDelta(p, activeBranchId, line.qty) : p;
+    }));
+    if (r.method !== "credit" && r.refund > 0) {
+      const activeShift = shifts.find((s) => s.isOpen && s.status === "open");
+      const tx: CashTransaction = {
+        id: Date.now() + 3,
+        type: "out",
+        desc: `[مرتجع مبيعات] فاتورة رقم ${r.saleNum}${r.reason ? " — " + r.reason : ""}`,
+        amount: r.refund,
+        date: new Date().toISOString().slice(0, 10),
+        paymentMethod: r.method === "card" ? "card" : "cash",
+        isBank: r.method === "card",
+        cashier: settings.cashierName || "",
+        shiftId: activeShift?.id
+      };
+      setTransactions((prev) => [...prev, tx]);
+    }
+    logAudit("مرتجع", `فاتورة ${r.saleNum}: ${r.items.map((i) => `${i.name}×${i.qty}`).join("، ")} — استرداد ${r.refund}`);
+  };
+
+  const handleSaveQuote = (q: Omit<Quote, "id" | "num" | "date" | "status">) => {
+    const nextNum = `Q-${String(quotes.length + 1).padStart(4, "0")}`;
+    setQuotes((prev) => [...prev, { ...q, id: Date.now(), num: nextNum, date: new Date().toISOString(), status: "open" }]);
+    logAudit("عرض سعر", `${nextNum} للعميل ${q.customer}`);
+  };
+
+  const handleAcceptQuote = (q: Quote) => {
+    setQuotes((prev) => prev.map((x) => (x.id === q.id ? { ...x, status: "accepted" } : x)));
+    logAudit("موافقة عميل", `${q.num} — ${q.customer} وافق على عرض السعر`);
+  };
+
+  const handleConvertQuote = (q: Quote) => {
+    const items: InvoiceItem[] = q.items.map((l) => {
+      const prod = products.find((p) => p.id === l.id);
+      return { id: l.id, name: l.name, emoji: l.emoji, price: l.price, qty: l.qty, maxQty: prod ? prod.qty : 9999 } as InvoiceItem;
+    });
+    setInvoice(items);
+    setQuotes((prev) => prev.map((x) => (x.id === q.id ? { ...x, status: "converted" } : x)));
+    logAudit("تحويل عرض سعر", `${q.num} إلى فاتورة`);
+    setActivePage("pos");
+  };
+
+  const handleApplyStockTake = (t: Omit<StockTake, "id" | "date">) => {
+    const rec: StockTake = { ...t, id: Date.now(), date: new Date().toISOString() };
+    setStockTakes((prev) => [...prev, rec]);
+    setProducts((prev) => prev.map((p) => {
+      const row = t.rows.find((r) => r.id === p.id);
+      return row ? setBranchCount(p, activeBranchId, row.counted) : p;
+    }));
+    const changed = t.rows.filter((r) => r.diff !== 0);
+    logAudit("جرد مخزون", `${t.rows.length} صنف، ${changed.length} فرق، قيمة الفرق ${t.rows.reduce((a, r) => a + r.costValue, 0).toFixed(2)}`);
+  };
+
+  const handleTransferStock = (productId: number, from: string, to: string, qty: number) => {
+    const names = [{ id: MAIN_BRANCH_ID, name: "الرئيسي" }, ...(settings.branches || [])];
+    const nm = (id: string) => names.find((b) => b.id === id)?.name || id;
+    setProducts((prev) => prev.map((p) => (p.id === productId ? transferStock(p, from, to, qty) : p)));
+    logAudit("تحويل مخزون", `${products.find((p) => p.id === productId)?.name || productId}: ${qty} من ${nm(from)} إلى ${nm(to)}`);
+  };
+
+  const cloudSync = useCloudSync(
+    currentTenant,
+    () => createStoreBackupPayload({ tenantId: currentTenant || "main", products, sales, suspended, debts, employees, attendance, suppliers, purchases, transactions, shifts, customReports, settings, customNavLabels, selectedStickers, offers, customers }),
+    (d) => handleRestoreBackup(d, "replace"),
+    [products, sales, suspended, debts, employees, attendance, suppliers, purchases, transactions, shifts, offers, customers, returns, quotes, stockTakes, auditLog, settings]
+  );
+
   const handleSaveProduct = (id: number | null, data: Partial<Product>) => {
     const formattedData = {
       ...data,
       barcode: data.barcode !== undefined ? normalizeBarcode(data.barcode) : data.barcode
     };
+    {
+      const before = id ? products.find((p) => p.id === id) : undefined;
+      const nm = formattedData.name || before?.name || "";
+      if (before && (formattedData.price !== undefined && formattedData.price !== before.price || formattedData.cost !== undefined && formattedData.cost !== before.cost)) {
+        logAudit("تعديل سعر", `${nm}: بيع ${before.price}→${formattedData.price ?? before.price}، تكلفة ${before.cost}→${formattedData.cost ?? before.cost}`);
+      } else {
+        logAudit(id ? "تعديل منتج" : "منتج جديد", nm);
+      }
+    }
     if (id) {
       // Editing
       setProducts(products.map((p) => (p.id === id ? { ...p, ...formattedData } as Product : p)));
@@ -2244,6 +2564,8 @@ export default function App() {
   };
 
   const [saveStatus, setSaveStatus] = useState<"idle" | "saved">("idle");
+  const [settingsTab, setSettingsTab] = useState<"business" | "team" | "invoice" | "data">("business");
+  const [newQuoteColumn, setNewQuoteColumn] = useState("");
 
   const handleSaveAllSettings = () => {
     if (currentTenant) {
@@ -2404,8 +2726,8 @@ export default function App() {
       <div className="fixed inset-0 bg-[#060b14] flex items-center justify-center">
         <div className="text-center space-y-4">
           <div className="w-12 h-12 border-4 border-t-brand-primary border-neutral-900 rounded-full animate-spin mx-auto" />
-          <p className="text-xs text-brand-primary font-bold tracking-widest font-mono">BARQ CASHIER INITIALIZING</p>
-          <p className="text-[10px] text-teal-400 font-bold mt-1">جاري تهيئة نظام برق كاشير...</p>
+          <p className="text-xs text-brand-primary font-bold tracking-widest font-mono">RAWAJ INITIALIZING</p>
+          <p className="text-[10px] text-teal-400 font-bold mt-1">جاري تهيئة نظام رواج...</p>
         </div>
       </div>
     );
@@ -2413,27 +2735,20 @@ export default function App() {
 
   if (!currentTenant) {
     return (
-      <AuthScreen 
-        onLoginSuccess={handleLoginSuccess}
-        onCreateAccount={handleCreateAccount}
-        accounts={accounts}
-        currentLang={currentLang}
-        onChangeLang={setCurrentLang}
-      />
+      <>
+        <AuthScreen
+          onLoginSuccess={handleLoginSuccess}
+          onCreateAccount={handleCreateAccount}
+          accounts={accounts}
+          currentLang={currentLang}
+          onChangeLang={setCurrentLang}
+        />
+        <InstallAppBanner lang={currentLang} />
+      </>
     );
   }
 
-  if (onboardingOpen) {
-    return (
-      <WelcomeScreen 
-        storeName={settings.storeName}
-        storeType={settings.storeType}
-        onComplete={handleOnboardingComplete}
-        onSkip={() => setOnboardingOpen(false)}
-        currentLang={currentLang}
-      />
-    );
-  }
+
 
   // 1. Suspension block check
   if (activeAccount && activeAccount.suspended) {
@@ -2444,15 +2759,15 @@ export default function App() {
           <div className="w-16 h-16 rounded-2xl bg-red-600/10 border border-red-500/25 flex items-center justify-center text-red-500 text-3xl mx-auto mb-5 animate-pulse">
             ⚠️
           </div>
-          <h2 className="text-lg font-black text-white mb-2">تم تجميد حساب المتجر مؤقتاً</h2>
-          <p className="text-xs text-neutral-450 font-bold leading-relaxed mb-6">
+          <h2 className="text-lg font-black text-slate-800 mb-2">تم تجميد حساب المتجر مؤقتاً</h2>
+          <p className="text-xs text-slate-500 font-bold leading-relaxed mb-6">
             لقد تم إيقاف أو تعليق ترخيص متجر <span className="text-red-400 font-extrabold">"{activeAccount.storeName}"</span> من قبل المطور / إدارة الاشتراك السحابي. يرجى التواصل مع المسؤول برقم الجوال أو البريد المسجل لحل النزاع.
           </p>
 
-          <div className="bg-neutral-950/60 rounded-2xl p-4 mb-6 border border-neutral-900 text-right space-y-2 text-[11px] font-bold text-neutral-400">
-            <div>• معرف المتجر: <span className="text-white font-mono">{activeAccount.tenantId}</span></div>
-            <div>• الجوال المسجّل: <span className="text-white font-mono">+{activeAccount.phone}</span></div>
-            <div>• البريد الإلكتروني: <span className="text-white font-mono">{activeAccount.email}</span></div>
+          <div className="bg-white rounded-2xl p-4 mb-6 border border-neutral-900 text-right space-y-2 text-[11px] font-bold text-slate-600">
+            <div>• معرف المتجر: <span className="text-slate-800 font-mono">{activeAccount.tenantId}</span></div>
+            <div>• الجوال المسجّل: <span className="text-slate-800 font-mono">+{activeAccount.phone}</span></div>
+            <div>• البريد الإلكتروني: <span className="text-slate-800 font-mono">{activeAccount.email}</span></div>
           </div>
 
           <button
@@ -2461,7 +2776,7 @@ export default function App() {
               setCurrentTenant(null);
               setInvoice([]);
             }}
-            className="w-full py-2.5 bg-neutral-900 hover:bg-neutral-850 text-neutral-350 border border-neutral-800 font-extrabold rounded-xl text-xs transition-all cursor-pointer"
+            className="w-full py-2.5 bg-slate-50 hover:bg-slate-500 text-slate-600 border border-slate-200 font-extrabold rounded-xl text-xs transition-all cursor-pointer"
           >
             ← تسجيل الخروج وتبديل الحساب
           </button>
@@ -2470,83 +2785,19 @@ export default function App() {
     );
   }
 
-  // 2. Windows POS Desktop Mode - Subscriptions paywalls removed for unrestricted desktop usage
-  const isTrialExpired = false;
-
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.ar;
 
   return (
-    <div className="flex flex-col h-[100dvh] overflow-hidden bg-bg-deep text-neutral-100 select-none">
-      
-      {/* WINDOWS DESKTOP NATIVE POS TITLEBAR */}
-      <div className="h-7 bg-[#131b26] border-b border-[#223142] flex items-center justify-between px-3 text-[11px] font-bold text-neutral-400 shrink-0 select-none z-50">
-        {/* Left Windows App Branding */}
-        <div className="flex items-center gap-2">
-          <div className="w-4 h-4 rounded overflow-hidden flex items-center justify-center shrink-0 bg-white">
-            <img src="/icon.png" alt="Icon" className="w-full h-full object-contain" />
-          </div>
-          <span className="text-neutral-200 font-extrabold tracking-wide">برق كاشير — نظام Windows POS المكتبي</span>
-          <span className="hidden sm:inline-block px-2 py-0.2 bg-teal-500/15 border border-teal-500/30 text-teal-300 rounded text-[9px] font-mono">
-            v3.2.0 Desktop • ترخيص دائم
-          </span>
-        </div>
+    <div className="flex flex-col h-[100dvh] overflow-hidden bg-bg-deep text-slate-700 select-none">
+      <InstallAppBanner lang={currentLang} />
 
-        {/* Center POS Shortcuts Reference */}
-        <div className="hidden lg:flex items-center gap-2 text-[10px] text-neutral-400">
-          <span className="bg-neutral-800/80 px-1.5 py-0.5 rounded border border-neutral-700 font-mono text-teal-300">F1</span>
-          <span>بيع جديد</span>
-          <span className="text-neutral-600">|</span>
-          <span className="bg-neutral-800/80 px-1.5 py-0.5 rounded border border-neutral-700 font-mono text-teal-300">F2</span>
-          <span>بحث</span>
-          <span className="text-neutral-600">|</span>
-          <span className="bg-neutral-800/80 px-1.5 py-0.5 rounded border border-neutral-700 font-mono text-teal-300">F4</span>
-          <span>دفع نقد</span>
-          <span className="text-neutral-600">|</span>
-          <span className="bg-neutral-800/80 px-1.5 py-0.5 rounded border border-neutral-700 font-mono text-teal-300">F9</span>
-          <span>شاشة كاملة</span>
-          <span className="text-neutral-600">|</span>
-          <span className="bg-neutral-800/80 px-1.5 py-0.5 rounded border border-neutral-700 font-mono text-teal-300">Esc</span>
-          <span>إلغاء</span>
-        </div>
-
-        {/* Right Window Controls (Minimize, Maximize / Fullscreen, Close / Logout) */}
-        <div className="flex items-center gap-1">
-          <button 
-            title="تصغير النافذة"
-            onClick={() => setSidebarCollapsed(prev => !prev)}
-            className="w-6 h-5 flex items-center justify-center hover:bg-neutral-800 text-neutral-400 hover:text-neutral-200 rounded transition-colors"
-          >
-            <span className="text-[14px] leading-none mb-1">─</span>
-          </button>
-          <button 
-            title="ملء الشاشة (F9)"
-            onClick={() => {
-              if (!document.fullscreenElement) {
-                document.documentElement.requestFullscreen().catch(() => {});
-              } else {
-                document.exitFullscreen().catch(() => {});
-              }
-            }}
-            className="w-6 h-5 flex items-center justify-center hover:bg-neutral-800 text-neutral-400 hover:text-neutral-200 rounded transition-colors"
-          >
-            <span className="text-[10px] leading-none">□</span>
-          </button>
-          <button 
-            title="تسجيل الخروج وإغلاق الجلسة"
-            onClick={handleLogout}
-            className="w-6 h-5 flex items-center justify-center hover:bg-red-600/80 text-neutral-400 hover:text-white rounded transition-colors"
-          >
-            <span className="text-[12px] leading-none font-mono">✕</span>
-          </button>
-        </div>
-      </div>
 
       <div className="flex flex-grow overflow-hidden relative">
 
       {/* Mobile Drawer Overlay Backdrop */}
       {mobileMenuOpen && (
         <div 
-          className="fixed inset-0 bg-neutral-950/70 z-[49] md:hidden transition-opacity cursor-pointer duration-200"
+          className="fixed inset-0 bg-white z-[49] md:hidden transition-opacity cursor-pointer duration-200"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
@@ -2559,13 +2810,7 @@ export default function App() {
       >
         <Sidebar 
           activePage={activePage}
-          onNavigate={(page) => {
-            if (page === "unified_payments") {
-              setPaymentsInitialTab("ai_insights");
-            }
-            setActivePage(page);
-            setMobileMenuOpen(false); // Auto close sidebar on mobile navigation
-          }}
+          onNavigate={handleNavigateSafely}
           storeName={settings.storeName}
           storeType={settings.storeType}
           cashierName={settings.cashierName}
@@ -2573,7 +2818,7 @@ export default function App() {
           activeStickers={selectedStickers}
           customLabels={customNavLabels}
           onLogout={handleLogout}
-          collapsed={sidebarCollapsed}
+          collapsed={sidebarCollapsed && !mobileMenuOpen}
           setCollapsed={setSidebarCollapsed}
           phone={(Object.values(accounts) as Account[]).find((a) => a.tenantId === currentTenant)?.phone}
           currentLang={currentLang}
@@ -2581,8 +2826,13 @@ export default function App() {
           onOpenPrivacyModal={() => setForcePrivacyModal(true)}
           onOpenBackupModal={() => setIsBackupModalOpen(true)}
           hasWeightedProducts={settings.hasWeightedProducts || products.some(p => !p.is_deleted && p.isWeighted)}
-          isManager={currentTenant === "01003444138"}
+          isManager={isSuperAdmin}
           onOpenAdmin={() => setIsAdminOpen(true)}
+          allowedPages={allowedPages}
+          userLabel={activeEmp ? activeEmp.name : undefined}
+          onOpenAccess={() => setIsAccessOpen(true)}
+          isSubscribed={isStoreSubscribed}
+          isLifetime={isStoreLifetime}
         />
       </div>
 
@@ -2590,15 +2840,15 @@ export default function App() {
       <div className="flex-grow flex flex-col overflow-hidden">
         
         {/* PREMIUM TEAL/CYAN DUAL-LINE HEADER */}
-        <header className="h-16 sm:h-20 border-b border-teal-500/20 flex items-center justify-between px-2.5 sm:px-6 shrink-0 select-none relative z-40 bg-gradient-to-r from-[#14b8a6]/15 via-[#0da19c]/10 to-[#0891b2]/15 backdrop-blur-xl shadow-lg">
+        <header className="h-16 sm:h-20 border-b border-slate-200 flex items-center justify-between px-2.5 sm:px-6 shrink-0 select-none relative z-40 bg-white/95 backdrop-blur-xl shadow-sm app-header">
           {/* RIGHT SIDE: CLOCK & DATE IN ARABIC ACCENTS (Adapts via LTR/RTL layout) */}
           <div className="flex items-center gap-1.5 sm:gap-3">
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-500/10 hidden sm:flex items-center justify-center border border-blue-500/20 text-blue-400 shrink-0">
               <Clock size={16} />
             </div>
             <div className="flex flex-col text-right leading-tight font-sans">
-              <span className="text-xs sm:text-[13px] font-black text-white font-mono tracking-wider">{currentTime || "00:00:00"}</span>
-              <span className="text-[9px] sm:text-[10px] text-neutral-450 font-bold mt-0.5">{currentDate}</span>
+              <span className="text-xs sm:text-[13px] font-black text-slate-800 font-mono tracking-wider">{currentTime || "00:00:00"}</span>
+              <span className="text-[9px] sm:text-[10px] text-slate-500 font-bold mt-0.5">{currentDate}</span>
             </div>
           </div>
 
@@ -2613,13 +2863,13 @@ export default function App() {
                   referrerPolicy="no-referrer" 
                 />
               )}
-              <h1 className="text-base sm:text-lg font-black text-white tracking-wide drop-shadow-sm mb-0.5">
+              <h1 className="text-base sm:text-lg font-black text-slate-800 tracking-wide drop-shadow-sm mb-0.5">
                 {settings.storeName}
               </h1>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-[9px] text-blue-400 bg-blue-400/10 border border-blue-500/20 px-3 py-0.5 rounded-full font-black tracking-wider uppercase">
-                {activePage === "pos" ? t.pos : activePage === "inventory" ? t.inventory : activePage === "reports" ? t.reports : t.smartCashierDesc}
+                {PAGE_LABEL[activePage] ? (currentLang === "ar" ? PAGE_LABEL[activePage].ar : PAGE_LABEL[activePage].en) : t.smartCashierDesc}
               </span>
               {activeAccount && !isStoreSubscribed && (
                 <span className="bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-full text-amber-500 text-[9px] font-bold animate-pulse shrink-0">
@@ -2636,127 +2886,120 @@ export default function App() {
 
           {/* LEFT SIDE: WELCOME USER PROFILE, NOTIFICATION BELL & OPTIONS */}
           <div className="flex items-center gap-1.5 sm:gap-4">
-            
-             {/* Notification Bell with Badge and Chime */}
-             <div className="relative">
-               <button
-                 onClick={() => {
-                   playChime();
-                   const nextOpen = !isNotificationsOpen;
-                   setIsNotificationsOpen(nextOpen);
-                   if (nextOpen) {
-                     setSeenNotificationIds(notifications.map(n => n.id));
-                   }
-                 }}
-                 className={`w-10 h-10 rounded-xl flex items-center justify-center border transition-all cursor-pointer relative ${
-                   isNotificationsOpen 
-                     ? "bg-amber-500/20 border-amber-500/30 text-amber-400" 
-                     : unreadNotificationsCount > 0
-                       ? "bg-red-500/10 border-red-500/20 text-red-400 animate-pulse"
-                       : "bg-[#14b8a6]/10 border-[#14b8a6]/25 text-neutral-300 hover:bg-[#14b8a6]/20 hover:text-white"
-                 }`}
-               >
-                 <span className="relative">
-                   <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                     <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                     <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                   </svg>
-                   {unreadNotificationsCount > 0 && (
-                     <span className="absolute -top-3.5 -right-3.5 bg-red-500 text-white font-black text-[9px] w-5 h-5 rounded-full border-2 border-[#0c1a30] flex items-center justify-center shadow-lg">
-                       {unreadNotificationsCount}
-                     </span>
-                   )}
-                 </span>
-               </button>
 
-              {/* Notification panel dropdown */}
-              {isNotificationsOpen && (
-                <div 
-                  className="absolute left-0 mt-3 w-80 sm:w-96 bg-white border border-neutral-200 rounded-2xl shadow-2xl overflow-hidden z-[99] animate-fade-in text-right"
-                  dir={currentLang === "ar" ? "rtl" : "ltr"}
+            {/* Identity cluster: notification bell grouped with the profile widget,
+                visually separated from the plain utility buttons below. Always
+                rendered (never hidden) so alerts stay visible whenever a
+                manager/cashier is logged in. */}
+            <div className="flex items-center gap-2 sm:gap-2.5 sm:pe-3 sm:border-e sm:border-slate-200">
+              {/* Notification Bell */}
+              <div className="relative">
+                <button
+                  onClick={() => {
+                    playChime();
+                    const nextOpen = !isNotificationsOpen;
+                    setIsNotificationsOpen(nextOpen);
+                    if (nextOpen) {
+                      setSeenNotificationIds(notifications.map(n => n.id));
+                    }
+                  }}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center border transition-colors cursor-pointer relative ${
+                    isNotificationsOpen
+                      ? "bg-teal-600 border-teal-600 text-white"
+                      : "bg-white border-slate-200 text-slate-600 hover:border-teal-300 hover:text-teal-700"
+                  }`}
+                  title={currentLang === "ar" ? "التنبيهات" : "Notifications"}
                 >
-                  <div className="p-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-black text-neutral-800">
-                        {currentLang === "ar" ? "🔔 مركز التنبيهات المباشر" : "🔔 Live Notification Center"}
+                  <span className="relative">
+                    <Bell size={18} />
+                    {unreadNotificationsCount > 0 && (
+                      <span className="absolute -top-2 -end-2 bg-rose-500 text-white font-black text-[9px] min-w-[16px] h-4 px-1 rounded-full border-2 border-white flex items-center justify-center">
+                        {unreadNotificationsCount > 9 ? "9+" : unreadNotificationsCount}
                       </span>
-                      <span className="text-[10px] bg-red-50 text-red-600 px-2.5 py-0.5 rounded-full font-black animate-pulse border border-red-200">
-                        {notifications.length}
-                      </span>
-                    </div>
-                    <span className="text-[10px] text-teal-600 font-extrabold select-none">
-                      {currentLang === "ar" ? "تحديث تلقائي ✓" : "Auto Sync ✓"}
-                    </span>
-                  </div>
-
-                  <div className="max-h-72 overflow-y-auto divide-y divide-neutral-100 bg-neutral-50/30">
-                    {notifications.length === 0 ? (
-                      <div className="p-8 text-center text-neutral-500 font-bold text-xs">
-                        {currentLang === "ar" ? "لا توجد تنبيهات نشطة حالياً" : "No active alerts at the moment"}
-                      </div>
-                    ) : (
-                      notifications.map((notif) => (
-                        <div key={notif.id} className="p-4 hover:bg-neutral-50 transition-all border-r-4 border-teal-500 flex items-start gap-3">
-                          <div className={`p-2.5 rounded-xl shrink-0 ${
-                            notif.type === "danger" ? "bg-red-50 text-red-600 border border-red-200" :
-                            notif.type === "warning" ? "bg-amber-50 text-amber-700 border border-amber-200" :
-                            notif.type === "success" ? "bg-emerald-50 text-emerald-600 border border-emerald-200" :
-                            "bg-blue-50 text-blue-600 border border-blue-200"
-                          }`}>
-                            {notif.type === "warning" || notif.type === "danger" ? (
-                              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-                                <line x1="12" y1="9" x2="12" y2="13" />
-                                <line x1="12" y1="17" x2="12.01" y2="17" />
-                              </svg>
-                            ) : (
-                              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                <circle cx="12" cy="12" r="10" />
-                                <line x1="12" y1="16" x2="12" y2="12" />
-                                <line x1="12" y1="8" x2="12.01" y2="8" />
-                              </svg>
-                            )}
-                          </div>
-                          <div className="flex-grow min-w-0 text-right">
-                            <h4 className="text-[12px] font-black text-neutral-800 tracking-wide mb-1 flex items-center gap-1">
-                              <span>✨</span>
-                              <span>{notif.title}</span>
-                            </h4>
-                            <p className="text-[11px] text-neutral-700 font-bold leading-relaxed bg-white p-2 rounded-lg border border-neutral-200/60 shadow-xs">{notif.message}</p>
-                            <span className="text-[8.5px] text-neutral-500 font-extrabold mt-1.5 block">{notif.timestamp}</span>
-                          </div>
-                        </div>
-                      ))
                     )}
-                  </div>
+                  </span>
+                </button>
 
-                  <div className="p-2.5 border-t border-neutral-200 bg-neutral-50 text-center">
-                    <button 
-                      onClick={() => setIsNotificationsOpen(false)}
-                      className="w-full py-1.5 bg-neutral-900 hover:bg-neutral-800 text-white font-black rounded-lg text-[10px] transition-colors cursor-pointer border border-neutral-200 shadow-sm"
-                    >
-                      {currentLang === "ar" ? "إغلاق النافذة" : "Close panel"}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+                {/* Notification panel dropdown */}
+                {isNotificationsOpen && (
+                  <div
+                    className="absolute end-0 mt-2.5 w-80 sm:w-96 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden z-[99] animate-fade-in text-right"
+                    dir={currentLang === "ar" ? "rtl" : "ltr"}
+                  >
+                    <div className="p-3.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Bell size={14} className="text-teal-600" />
+                        <span className="text-xs font-black text-slate-800">
+                          {currentLang === "ar" ? "التنبيهات" : "Notifications"}
+                        </span>
+                        {notifications.length > 0 && (
+                          <span className="text-[10px] bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-black">
+                            {notifications.length}
+                          </span>
+                        )}
+                      </div>
+                      <button onClick={() => setIsNotificationsOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer p-1">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+                      </button>
+                    </div>
 
-            {/* Custom Welcome Profile Widget */}
-            <div className="flex items-center gap-2 bg-transparent sm:bg-[#14b8a6]/10 sm:border border-transparent sm:border-[#14b8a6]/20 p-0 sm:p-1.5 rounded-xl shrink-0">
-              <div className="flex flex-col text-right leading-none max-w-[120px] hidden sm:flex">
-                <span className="text-[11px] font-black text-white truncate">{settings.cashierName}</span>
-                <span className="text-[9px] text-teal-300 font-extrabold mt-1">
-                  {currentLang === "ar" ? "مرحباً بك في برق كاشير" : "Welcome to Barq Cashier"}
-                </span>
+                    <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                      {notifications.length === 0 ? (
+                        <div className="p-8 text-center text-slate-400 font-bold text-xs">
+                          {currentLang === "ar" ? "لا توجد تنبيهات حالياً" : "No alerts right now"}
+                        </div>
+                      ) : (
+                        notifications.map((notif) => (
+                          <div key={notif.id} className="p-3.5 hover:bg-slate-50 transition-colors flex items-start gap-2.5">
+                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                              notif.type === "danger" ? "bg-rose-50 text-rose-600" :
+                              notif.type === "warning" ? "bg-amber-50 text-amber-700" :
+                              notif.type === "success" ? "bg-emerald-50 text-emerald-600" :
+                              "bg-sky-50 text-sky-600"
+                            }`}>
+                              {notif.type === "warning" || notif.type === "danger" ? (
+                                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                                  <line x1="12" y1="9" x2="12" y2="13" />
+                                  <line x1="12" y1="17" x2="12.01" y2="17" />
+                                </svg>
+                              ) : (
+                                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                  <circle cx="12" cy="12" r="10" />
+                                  <line x1="12" y1="16" x2="12" y2="12" />
+                                  <line x1="12" y1="8" x2="12.01" y2="8" />
+                                </svg>
+                              )}
+                            </div>
+                            <div className="flex-grow min-w-0 text-right">
+                              <h4 className="text-[11.5px] font-black text-slate-800 mb-0.5">{notif.title}</h4>
+                              <p className="text-[11px] text-slate-600 font-bold leading-relaxed">{notif.message}</p>
+                              <span className="text-[9.5px] text-slate-400 font-bold mt-1 block">{notif.timestamp}</span>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
-              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-br from-[#14b8a6] to-[#0891b2] flex items-center justify-center font-extrabold text-xs text-white border border-white/20 shadow-md">
-                {settings.cashierName ? settings.cashierName.charAt(0) : "M"}
+
+              {/* Custom Welcome Profile Widget */}
+              <div className="flex items-center gap-2 bg-transparent sm:bg-slate-50 sm:border border-transparent sm:border-slate-200 p-0 sm:p-1.5 rounded-xl shrink-0">
+                <div className="flex flex-col text-right leading-none max-w-[120px] hidden sm:flex">
+                  <span className="text-[11px] font-black text-slate-800 truncate">{settings.cashierName}</span>
+                  <span className="text-[9px] text-teal-600 font-extrabold mt-1">
+                    {currentLang === "ar" ? "مرحباً بك في رواج" : "Welcome to Rawaj"}
+                  </span>
+                </div>
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-br from-[#3f9486] to-[#42618f] flex items-center justify-center font-extrabold text-xs text-white border border-white/20 shadow-md">
+                  {settings.cashierName ? settings.cashierName.charAt(0) : "M"}
+                </div>
               </div>
             </div>
 
             {/* SUPER MANAGER CONTROL PANEL BUTTON - EXCLUSIVE TO 01003444138 */}
-            {currentTenant === "01003444138" && (
+            {isSuperAdmin && (
               <button
                 type="button"
                 onClick={() => setIsAdminOpen(true)}
@@ -2773,25 +3016,21 @@ export default function App() {
             {/* Backup & Restore quick trigger button */}
             <button
               onClick={() => setIsBackupModalOpen(true)}
-              className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/40 rounded-xl text-blue-200 font-extrabold text-xs cursor-pointer transition-all shrink-0 shadow-sm"
+              className="hidden sm:flex items-center justify-center w-10 h-10 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-600 cursor-pointer transition-colors shrink-0"
               title={currentLang === "ar" ? "النسخ الاحتياطي واستعادة البيانات والترحيل البرمجي" : "Backup & Restore Data Hub"}
             >
-              <Database size={15} className="text-blue-300" />
-              <span className="hidden lg:inline">
-                {currentLang === "ar" ? "نسخ واستعادة 📦" : "Backup 📦"}
-              </span>
+              <Database size={15} />
+              
             </button>
 
             {/* Bluetooth Printer settings button */}
             <button
               onClick={() => setIsBtPrinterModalOpen(true)}
-              className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 bg-teal-500/20 hover:bg-teal-500/30 border border-teal-400/40 rounded-xl text-teal-200 font-extrabold text-xs cursor-pointer transition-all shrink-0"
+              className="hidden sm:flex items-center justify-center w-10 h-10 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-600 cursor-pointer transition-colors shrink-0"
               title={currentLang === "ar" ? "طابعة البلوتوث" : "Bluetooth Printer"}
             >
-              <Bluetooth size={15} className="text-teal-300 animate-pulse" />
-              <span className="hidden lg:inline">
-                {currentLang === "ar" ? "طابعة البلوتوث" : "Bluetooth"}
-              </span>
+              <Bluetooth size={15} />
+              
             </button>
 
             {/* Settings & Tax page navigator button */}
@@ -2799,32 +3038,68 @@ export default function App() {
               onClick={() => {
                 setActivePage("settings");
               }}
-              className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 bg-[#14b8a6]/15 hover:bg-[#14b8a6]/25 border border-[#14b8a6]/30 hover:border-[#14b8a6]/50 rounded-xl text-white font-extrabold text-xs cursor-pointer transition-all shrink-0"
+              className="hidden items-center justify-center w-10 h-10 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-600 cursor-pointer transition-colors shrink-0"
               title={currentLang === "ar" ? "الإعدادات والضريبة" : "Settings & Tax"}
             >
-              <SettingsIcon size={15} className="text-teal-300" />
-              <span className="hidden lg:inline">
-                {currentLang === "ar" ? "الإعدادات والضريبة" : "Settings & Tax"}
-              </span>
+              <SettingsIcon size={15} />
+              
             </button>
 
-            {/* Mobile menu trigger button */}
-            <button
-              id="mobile-menu-trigger-red"
-              onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden flex flex-col items-center justify-center p-1.5 px-2 bg-red-600 hover:bg-red-700 border-2 border-red-500 rounded-xl cursor-pointer shrink-0 shadow-lg shadow-red-600/20 gap-0.5"
-              title={currentLang === "ar" ? "الادوات" : "Tools"}
-            >
-              <Menu size={18} className="text-white" strokeWidth={3} />
-              <span className="text-[9px] font-black leading-none text-white whitespace-nowrap">
-                {currentLang === "ar" ? "الادوات" : "Tools"}
-              </span>
-            </button>
           </div>
         </header>
 
         {/* WORKSTATION DYNAMIC VIEWS */}
-        <div className="flex-grow overflow-y-auto bg-bg-deep pb-20 md:pb-0">
+        <div className="flex-grow flex flex-col min-h-0 bg-bg-deep pb-20 md:pb-0">
+          {(() => {
+            const hub = hubOfIn(isSuperAdmin ? allHubsCombined() : hubsFor(settings.storeType), activePage) || hubOf(activePage);
+            const pages = hub ? hub.pages.filter((k) => canAccess(allowedPages, k) && (k !== "scale" || products.some((p) => p.isWeighted))) : [];
+            if (!hub || pages.length < 2) return null;
+            return (
+              <div className="shrink-0 bg-white border-b border-slate-200 px-3 sm:px-5 flex items-center gap-1 overflow-x-auto no-scrollbar" dir={currentLang === "ar" ? "rtl" : "ltr"}>
+                <span className="text-[11px] font-black text-slate-400 pe-2 shrink-0">{currentLang === "ar" ? hub.ar : hub.en}</span>
+                {pages.map((k) => (
+                  <button key={k} type="button" onClick={() => handleNavigateSafely(k)} className={`shrink-0 px-3.5 py-3 text-xs font-black border-b-2 cursor-pointer transition-colors ${activePage === k ? "border-teal-600 text-teal-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+                    {PAGE_LABEL[k] ? (currentLang === "ar" ? PAGE_LABEL[k].ar : PAGE_LABEL[k].en) : k}
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
+          <div className="flex-grow overflow-y-auto min-h-0">
+          {activePage === "dashboard" && (
+            <DashboardView
+              sales={sales} returns={returns} products={products} transactions={transactions} debts={debts} customers={customers}
+              currency={settings.currency} lang={currentLang} storeName={settings.storeName} userName={actorName}
+              storeType={settings.storeType} biz={biz}
+              onNavigate={(page) => setActivePage(page)}
+              onOpenReceipt={(s) => { setActiveReceiptSale(s); setReceiptAutoPrint(false); setIsReceiptOpen(true); }}
+            />
+          )}
+
+          {activePage === "invoices" && (
+            <InvoicesView
+              sales={sales} returns={returns} currency={settings.currency} lang={currentLang}
+              onOpenReceipt={(s, print) => { setActiveReceiptSale(s); setReceiptAutoPrint(print); setIsReceiptOpen(true); }}
+              onNavigate={(page) => setActivePage(page)}
+            />
+          )}
+
+          {activePage === "customers" && (
+            <CustomersView
+              customers={customers} sales={sales} debts={debts} currency={settings.currency} lang={currentLang}
+              onSaveCustomers={(list) => setCustomers(list)}
+              onOpenReceipt={(s) => { setActiveReceiptSale(s); setReceiptAutoPrint(false); setIsReceiptOpen(true); }}
+            />
+          )}
+
+          {activePage === "expenses" && (
+            <ExpensesView
+              transactions={transactions} currency={settings.currency} lang={currentLang}
+              onSave={handleSaveTransaction}
+              onDelete={(id) => setTransactions(transactions.filter((x) => x.id !== id))}
+            />
+          )}
+
           {activePage === "pos" && (
             <POSView 
               isCompactHeight={isCompactHeight}
@@ -2860,10 +3135,7 @@ export default function App() {
               customQrTitle={settings.customQrTitle}
               currentLang={currentLang}
               onNavigate={(page) => {
-                if (page === "unified_payments") {
-                  setPaymentsInitialTab("expenses");
-                }
-                setActivePage(page);
+                setActivePage(page === "unified_payments" ? "expenses" : page);
               }}
               shifts={shifts}
               onSaveShift={(newShift) => setShifts([...shifts, newShift])}
@@ -2898,8 +3170,26 @@ export default function App() {
                   }
                 ]);
               }}
+              offers={offers}
+              customers={customers}
+              onSaveCustomers={(custs) => setCustomers(custs)}
               sidebarCollapsed={sidebarCollapsed}
               onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
+            />
+          )}
+
+          {activePage === "offers_marketing" && (
+            <OffersMarketingView 
+              offers={offers}
+              onSaveOffers={(newOffers) => setOffers(newOffers)}
+              customers={customers}
+              onSaveCustomers={(newCustomers) => setCustomers(newCustomers)}
+              products={products}
+              settings={settings}
+              currency={settings?.currency || "ر.س"}
+              storeName={settings?.storeName || "متجر رواج الرئيسي"}
+              currentLang={currentLang}
+              onNavigate={(page) => setActivePage(page)}
             />
           )}
 
@@ -2929,10 +3219,10 @@ export default function App() {
           {activePage === "suspended" && (
             <div className="p-6 min-h-full flex flex-col space-y-5 overflow-y-auto select-none pb-24 text-start leading-relaxed" dir={currentLang === "ar" ? "rtl" : "ltr"}>
               <div className="flex justify-between items-center gap-4 shrink-0">
-                <h2 className="text-lg font-black text-transparent bg-clip-text bg-gradient-to-l from-white to-neutral-250">{t.suspended}</h2>
+                <h2 className="text-lg font-black text-transparent bg-clip-text bg-gradient-to-l from-white to-slate-500">{t.suspended}</h2>
                 <button
                   onClick={() => setActivePage("pos")}
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-neutral-900 hover:bg-neutral-850 border border-neutral-850 rounded-xl text-xs text-neutral-350 cursor-pointer transition-all active:scale-95"
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-500 border border-slate-500 rounded-xl text-xs text-slate-600 cursor-pointer transition-all active:scale-95"
                 >
                   {currentLang === "ar" ? <ArrowRight size={14} /> : <ArrowLeft size={14} />}
                   <span>{currentLang === "ar" ? "الرجوع للرئيسية" : "Back to Home"}</span>
@@ -2942,12 +3232,12 @@ export default function App() {
                 {suspended.map((s) => (
                   <div key={s.id} className="bg-bg-card border border-neutral-900 rounded-2xl p-4 flex flex-col justify-between h-44">
                     <div>
-                      <h4 className="font-extrabold text-white text-sm">{s.customer}</h4>
-                      <p className="text-[10px] text-neutral-500 mt-0.5">{new Date(s.date).toLocaleString(currentLang === "ar" ? "ar-SA" : "en-US")}</p>
+                      <h4 className="font-extrabold text-slate-800 text-sm">{s.customer}</h4>
+                      <p className="text-[10px] text-slate-500 mt-0.5">{new Date(s.date).toLocaleString(currentLang === "ar" ? "ar-SA" : "en-US")}</p>
                       
                       <div className="flex flex-wrap gap-1 mt-3">
                         {s.items.slice(0, 3).map((it, idx) => (
-                          <span key={idx} className="bg-neutral-950 px-2 py-0.5 rounded text-[10px] text-neutral-400">
+                          <span key={idx} className="bg-white px-2 py-0.5 rounded text-[10px] text-slate-600">
                             {it.emoji && (it.emoji.startsWith("http") || it.emoji.startsWith("/") || it.emoji.startsWith("data:") || it.emoji.includes(".") || it.emoji.includes("static/")) ? (
                               <img src={it.emoji} alt={it.name} className="w-3.5 h-3.5 inline-block align-middle rounded-sm mr-1 object-cover" referrerPolicy="no-referrer" />
                             ) : (
@@ -2955,7 +3245,7 @@ export default function App() {
                             )} {it.name}
                           </span>
                         ))}
-                        {s.items.length > 3 && <span className="text-[9px] text-neutral-500 font-bold self-center">+{s.items.length - 3} {appLocalT.otherItems[currentLang]}</span>}
+                        {s.items.length > 3 && <span className="text-[9px] text-slate-500 font-bold self-center">+{s.items.length - 3} {appLocalT.otherItems[currentLang]}</span>}
                       </div>
                     </div>
 
@@ -2971,7 +3261,7 @@ export default function App() {
                   </div>
                 ))}
                 {suspended.length === 0 && (
-                  <div className="col-span-full py-20 text-center text-neutral-500 text-xs">
+                  <div className="col-span-full py-20 text-center text-slate-500 text-xs">
                     {currentLang === "ar" ? "لا توجد فواتير معلقة حالياً في الحافظة." : "No suspended invoices in the clipboard currently."}
                   </div>
                 )}
@@ -3020,7 +3310,7 @@ export default function App() {
               defaultTaxRate={settings.taxRate}
               lowStockAlertLimit={settings.lowStockAlert}
               onSaveProduct={handleSaveProduct}
-              onDeleteProduct={(id) => setProducts(products.map((p) => p.id === id ? { ...p, is_deleted: true } : p))}
+              onDeleteProduct={(id) => { logAudit("حذف منتج", products.find((p) => p.id === id)?.name || String(id)); setProducts(products.map((p) => p.id === id ? { ...p, is_deleted: true } : p)); }}
               onExportCSV={() => alert(currentLang === "ar" ? "✅ تم تهيئة ملف CSV للتصدير بنجاح!" : "✅ CSV file initialized for export successfully!")}
               onImportSamples={() => handleOnboardingComplete([
                 { name: currentLang === "ar" ? "قهوة كولد برو" : "Cold Brew Coffee", price: 18, category: currentLang === "ar" ? "مشروبات الباردة" : "Cold Drinks", emoji: "☕", qty: 40 },
@@ -3039,6 +3329,7 @@ export default function App() {
               sales={sales}
               products={products}
               transactions={transactions}
+              returns={returns}
               currency={settings.currency}
               onReprintReceipt={(s) => {
                 setActiveReceiptSale(s);
@@ -3124,6 +3415,85 @@ export default function App() {
             />
           )}
 
+          {(activePage === "cases" || activePage === "sessions") && (
+            <LegalView page={activePage as any} data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} lawyers={employees.filter((e) => e.active !== false).map((e) => ({ id: e.id, name: e.name }))} myId={activeEmpId} clients={customers.map((c: any) => ({ name: c.name, phone: c.phone }))} officeName={settings.storeName || ""} />
+          )}
+
+          {(activePage === "projects" || activePage === "milestones") && (
+            <ProjectsView page={activePage as any} data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} team={employees.filter((e) => e.active !== false).map((e) => ({ id: e.id, name: e.name }))} myId={activeEmpId} clients={customers.map((c: any) => ({ name: c.name, phone: c.phone }))} officeName={settings.storeName || ""} isEngineering={activityOf(settings.storeType).key === "engineering"} />
+          )}
+
+          {(activePage === "patients" || activePage === "appointments") && (
+            <ClinicView page={activePage as any} data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} doctors={employees.filter((e) => e.active !== false).map((e) => ({ id: e.id, name: e.name }))} myId={activeEmpId} officeName={settings.storeName || ""} />
+          )}
+
+          {activePage === "quotes" && (
+            <QuotesView data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} columns={settings.quoteColumns && settings.quoteColumns.length ? settings.quoteColumns : ["البيان", "الطول (م)", "العرض (م)", "ملاحظات"]} logoUrl={settings.logoUrl} officeName={settings.storeName || ""} officePhone={activeAccount?.phone} officeEmail={activeAccount?.email} officeAddress={settings.address} officeVatNumber={settings.vatNum} />
+          )}
+          {(activePage === "recipes" || activePage === "production") && (
+            <FactoryView page={activePage as any} data={biz} onChange={setBiz} products={products} onProducts={setProducts} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} />
+          )}
+          {(activePage === "accounts" || activePage === "journal" || activePage === "trial_balance") && (
+            <AccountingView page={activePage as any} data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} />
+          )}
+
+          {activePage === "branches" && (
+            <BranchesView
+              products={products}
+              branches={settings.branches || []}
+              activeBranchId={activeBranchId}
+              currency={settings.currency}
+              lang={currentLang}
+              sync={cloudSync}
+              onSaveBranches={(list) => setSettings({ ...settings, branches: list })}
+              onSetActiveBranch={setActiveBranchId}
+              onTransfer={handleTransferStock}
+              onNavigate={(page) => setActivePage(page)}
+            />
+          )}
+
+          {DOC_PAGES[activePage] && (
+            <DocumentsView
+              key={activePage}
+              onlyTabs={DOC_PAGES[activePage] as any}
+              products={products}
+              sales={sales}
+              returns={returns}
+              quotes={quotes}
+              stockTakes={stockTakes}
+              audit={auditLog}
+              debts={debts}
+              customers={customers}
+              currency={settings.currency}
+              currentLang={currentLang}
+              storeName={settings.storeName}
+              cashierName={settings.cashierName}
+              vatNumber={settings.vatNum}
+              address={settings.address}
+              logoUrl={settings.logoUrl}
+              activeBranchId={activeBranchId}
+              onCreateReturn={handleCreateReturn}
+              onSaveQuote={handleSaveQuote}
+              onDeleteQuote={(id) => setQuotes((prev) => prev.filter((x) => x.id !== id))}
+              onAcceptQuote={handleAcceptQuote}
+              onConvertQuote={handleConvertQuote}
+              onApplyStockTake={handleApplyStockTake}
+              onNavigate={(page) => setActivePage(page)}
+            />
+          )}
+
+          {activePage === "insights" && (
+            <InsightsView
+              products={products}
+              sales={sales}
+              returns={returns}
+              debts={debts}
+              currency={settings.currency}
+              currentLang={currentLang}
+              onNavigate={(page) => setActivePage(page)}
+            />
+          )}
+
           {activePage === "debts" && (
             <DebtsView 
               debts={debts}
@@ -3183,8 +3553,23 @@ export default function App() {
               currentLang={currentLang}
               currency={settings.currency}
               isSubscribed={isStoreSubscribed}
+              isTrialExpired={isTrialExpired}
               subscriptionExpiresAt={isStoreLifetime ? "lifetime" : (activeAccount?.subscriptionExpiresAt || activeAccount?.trialEndDate)}
-              onActivateSubscription={(planId, isYearly) => handleActivateSubscription(planId, isYearly)}
+              onActivateSubscription={() => {
+                // A license code was just redeemed (SubscriptionPlansView already
+                // wrote the activated account to localStorage) - pull that fresh
+                // copy into React state right away so the whole app (sidebar PRO
+                // badge, the lock screens, etc.) reflects "activated" instantly,
+                // instead of waiting for the next periodic accounts sync or a
+                // full reload. This must NOT call handleActivateSubscription
+                // (that one kicks off a real Stripe checkout redirect, which is
+                // for the paid-plan-picker flow, not for a redeemed code).
+                try {
+                  const fresh = JSON.parse(localStorage.getItem("accounts") || "{}");
+                  setAccounts(fresh);
+                } catch { /* keep whatever state we already have */ }
+              }}
+              onRedeemSuccess={() => setActivePage("pos")}
             />
           )}
 
@@ -3207,19 +3592,90 @@ export default function App() {
           {activePage === "settings" && (
             <div className="p-6 h-full flex flex-col space-y-6 overflow-y-auto text-start select-none text-xs" dir={currentLang === "ar" ? "rtl" : "ltr"}>
               <div>
-                <h2 className="text-lg font-black text-transparent bg-clip-text bg-gradient-to-l from-white to-neutral-250">{t.settingsTitle}</h2>
-                <p className="text-[10px] text-neutral-500 mt-0.5">{t.settingsSub}</p>
+                <h2 className="text-xl font-black text-slate-800">{t.settingsTitle}</h2>
+                <p className="text-xs text-slate-500 mt-1 font-bold">{currentLang === "ar" ? "الإعدادات هي الأساس: منها تتحكم في نشاطك وفريقك وفاتورتك وبياناتك." : t.settingsSub}</p>
               </div>
 
+              <div className="flex gap-1 overflow-x-auto border-b border-slate-200 shrink-0">
+                {([
+                  ["business", currentLang === "ar" ? "النشاط والمنشأة" : "Business"],
+                  ["team", currentLang === "ar" ? "الفريق والصلاحيات" : "Team & access"],
+                  ["invoice", currentLang === "ar" ? "الفاتورة والهوية" : "Invoice & brand"],
+                  ["data", currentLang === "ar" ? "التاريخ والنسخ الاحتياطي" : "Date & backup"]
+                ] as const).map(([k, label]) => (
+                  <button key={k} type="button" onClick={() => setSettingsTab(k)} className={`px-4 py-2.5 text-xs font-black whitespace-nowrap cursor-pointer border-b-2 transition-colors ${settingsTab === k ? "border-teal-600 text-teal-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}>{label}</button>
+                ))}
+              </div>
+
+              {settingsTab === 'team' && (
+                <TeamPanel
+                  employees={employees}
+                  onSave={(list) => setEmployees(list)}
+                  onAddMember={() => setActivePage("employees")}
+                  onOpenUsers={() => setIsAccessOpen(true)}
+                  ownerPinSet={!!settings.ownerPinHash}
+                  storeType={settings.storeType}
+                  ar={currentLang === "ar"}
+                />
+              )}
+
+              {settingsTab === 'business' && (<>
+              <div className="bg-white border border-slate-200 p-5 rounded-2xl space-y-3 shrink-0 text-right">
+                <div><h4 className="text-sm font-black text-slate-800">{currentLang === "ar" ? "نوع النشاط" : "Business type"}</h4><p className="text-[11px] text-slate-500 mt-0.5">{currentLang === "ar" ? (settings.activityLocked ? "اختيار النشاط نهائي ولا يمكن تغييره من هنا، حتى تبقى الأدوات والبيانات مرتبطة بنوع نشاطك." : "اختر نشاطك بعناية — هذا الاختيار نهائي ولن تقدر تغييره بعد الحفظ.") : "Pick your business carefully — this choice is final."}</p></div>
+                {settings.activityLocked ? (
+                  (() => { const cur = activityOf(settings.storeType); return (
+                    <div className="flex items-center gap-3 rounded-2xl border-2 border-teal-600 bg-teal-50 p-3.5">
+                      <span className="text-2xl">{cur.emoji}</span>
+                      <div className="flex-1">
+                        <div className="font-black text-sm text-slate-800">{currentLang === "ar" ? cur.ar : cur.en}</div>
+                        <div className="text-[11px] text-slate-500 font-bold mt-0.5">{cur.descAr}</div>
+                      </div>
+                      <span className="text-[11px] font-black text-teal-700 bg-white border border-teal-200 rounded-lg px-2 py-1 flex items-center gap-1">🔒 {currentLang === "ar" ? "مقفل" : "Locked"}</span>
+                    </div>
+                  ); })()
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {ACTIVITIES.map((a) => {
+                      const on = activityOf(settings.storeType).key === a.key;
+                      return (
+                        <button key={a.key} type="button" onClick={() => { if (!window.confirm(currentLang === "ar" ? `تأكيد اختيار «${a.ar}»؟ هذا الاختيار نهائي ولن تقدر تغييره بنفسك لاحقًا.` : `Confirm "${a.en}"? This cannot be changed later.`)) return; setSettings({ ...settings, storeType: a.storeType, activityLocked: true }); setActivePage("dashboard"); }} className={`text-right rounded-2xl border-2 p-3 cursor-pointer transition-colors ${on ? "border-teal-600 bg-teal-50" : "border-slate-200 bg-white hover:border-slate-300"}`}>
+                          <div className="flex items-center gap-2"><span className="text-xl">{a.emoji}</span><span className="font-black text-xs text-slate-800">{currentLang === "ar" ? a.ar : a.en}</span>{on && <span className="ms-auto text-[10px] font-black text-teal-700">✓</span>}</div>
+                          <div className="text-[11px] text-slate-500 font-bold mt-1">{a.descAr}</div>
+                          <div className="flex flex-wrap gap-1 mt-1.5">{a.toolsAr.map((tl) => <span key={tl} className="text-[10px] font-black bg-slate-100 text-slate-600 rounded-md px-1.5 py-0.5">{tl}</span>)}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {(activityOf(settings.storeType).key === "construction" || activityOf(settings.storeType).key === "engineering") && (
+                <div className="bg-white border border-slate-200 p-5 rounded-2xl space-y-3 shrink-0 text-right">
+                  <div><h4 className="text-sm font-black text-slate-800">{currentLang === "ar" ? "أعمدة عرض السعر" : "Quote columns"}</h4><p className="text-[11px] text-slate-500 mt-0.5">{currentLang === "ar" ? "حدد البيانات اللي تحتاجها في كل بند من عرض السعر (مثل الطول، العرض، نوع الشباك…)، على حسب طريقة شغل شركتك." : ""}</p></div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(settings.quoteColumns && settings.quoteColumns.length ? settings.quoteColumns : ["البيان", "الطول (م)", "العرض (م)", "ملاحظات"]).map((c, i) => (
+                      <span key={i} className="flex items-center gap-1.5 bg-teal-50 text-teal-800 border border-teal-200 rounded-lg px-2.5 py-1.5 text-xs font-black">
+                        {c}
+                        <button type="button" onClick={() => { const cur = settings.quoteColumns && settings.quoteColumns.length ? settings.quoteColumns : ["البيان", "الطول (م)", "العرض (م)", "ملاحظات"]; setSettings({ ...settings, quoteColumns: cur.filter((_, j) => j !== i) }); }} className="text-teal-500 hover:text-rose-600 cursor-pointer">✕</button>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <input value={newQuoteColumn} onChange={(e) => setNewQuoteColumn(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && newQuoteColumn.trim()) { const cur = settings.quoteColumns && settings.quoteColumns.length ? settings.quoteColumns : ["البيان", "الطول (م)", "العرض (م)", "ملاحظات"]; setSettings({ ...settings, quoteColumns: [...cur, newQuoteColumn.trim()] }); setNewQuoteColumn(""); } }} placeholder={currentLang === "ar" ? "اسم عمود جديد (مثال: نوع البلاط)" : "New column"} className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:border-teal-500" />
+                    <button type="button" onClick={() => { if (!newQuoteColumn.trim()) return; const cur = settings.quoteColumns && settings.quoteColumns.length ? settings.quoteColumns : ["البيان", "الطول (م)", "العرض (م)", "ملاحظات"]; setSettings({ ...settings, quoteColumns: [...cur, newQuoteColumn.trim()] }); setNewQuoteColumn(""); }} className="px-4 rounded-xl bg-teal-600 text-white text-xs font-black cursor-pointer shrink-0">{currentLang === "ar" ? "إضافة" : "Add"}</button>
+                  </div>
+                </div>
+              )}
+
               {/* 170 Global Countries & Language Configurator Card */}
-              <div className="bg-gradient-to-r from-emerald-950/60 via-lime-950/40 to-yellow-950/30 border border-lime-500/40 p-5 rounded-2xl space-y-4 shrink-0 text-right shadow-lg shadow-lime-950/10">
+              <div className="bg-white border border-slate-200 p-5 rounded-2xl space-y-4 shrink-0 text-right">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                   <div>
-                    <h4 className="text-sm font-black text-yellow-300 flex items-center gap-2 justify-start">
-                      <Sparkles size={16} className="text-lime-400 animate-pulse" />
+                    <h4 className="text-sm font-black text-slate-800 flex items-center gap-2 justify-start">
+                      <Sparkles size={16} className="text-teal-600" />
                       <span>{currentLang === "ar" ? "🌍 تهيئة الدولة واللغة والنظام (170 دولة حول العالم)" : "🌍 Country, Language & System Localization (170 Countries)"}</span>
                     </h4>
-                    <p className="text-[10px] text-lime-200/90 mt-1">
+                    <p className="text-[11px] text-slate-500 font-bold mt-1">
                       {currentLang === "ar"
                         ? "اختر دولتك ولغتك المفضلين لتغيير العملة، نسبة الضريبة، الهيئة الضريبية، ولغة الواجهة فورياً."
                         : "Select your country and preferred language to apply official VAT rates, currency, tax authority & UI language instantly."}
@@ -3228,7 +3684,7 @@ export default function App() {
                   
                   <button
                     onClick={() => setIsCountryModalOpen(true)}
-                    className="px-4 py-2 bg-gradient-to-r from-lime-400 via-emerald-400 to-yellow-300 text-slate-950 font-black rounded-xl text-xs flex items-center gap-2 shadow-lg shadow-lime-500/20 transition-all cursor-pointer border border-yellow-300 shrink-0 hover:scale-102"
+                    className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white font-black rounded-xl text-xs flex items-center gap-2 transition-all cursor-pointer shrink-0"
                   >
                     <span>{GLOBAL_COUNTRIES.find(c => c.code === settings.countryCode)?.flag || "🇸🇦"}</span>
                     <span>{currentLang === "ar" ? "تحديد الدولة من بين 170 دولة 🌍" : "Select Country (170 Countries) 🌍"}</span>
@@ -3236,8 +3692,8 @@ export default function App() {
                 </div>
 
                 {/* Quick Country Selector Bar */}
-                <div className="flex items-center gap-2 overflow-x-auto pt-2 pb-1 scrollbar-none border-t border-lime-500/20">
-                  <span className="text-[10px] text-yellow-300/90 font-bold shrink-0">{currentLang === "ar" ? "الدول الأكثر اختياراً:" : "Popular Countries:"}</span>
+                <div className="flex items-center gap-2 overflow-x-auto pt-2 pb-1 scrollbar-none border-t border-slate-100">
+                  <span className="text-[11px] text-slate-500 font-bold shrink-0">{currentLang === "ar" ? "الدول الأكثر اختياراً:" : "Popular Countries:"}</span>
                   {GLOBAL_COUNTRIES.slice(0, 10).map((country) => {
                     const isSelected = settings.countryCode === country.code || (!settings.countryCode && country.code === "SA");
                     return (
@@ -3246,8 +3702,8 @@ export default function App() {
                         onClick={() => handleSelectCountry(country)}
                         className={`px-2.5 py-1 rounded-xl text-[10px] font-bold shrink-0 transition-all cursor-pointer flex items-center gap-1.5 border ${
                           isSelected
-                            ? "bg-gradient-to-r from-lime-400 to-yellow-300 text-slate-950 border-yellow-300 font-black shadow-md shadow-lime-500/20"
-                            : "bg-emerald-950/60 hover:bg-lime-900/40 text-lime-200 border-lime-500/30"
+                            ? "bg-teal-600 text-white border-teal-600 font-black"
+                            : "bg-white hover:bg-slate-50 text-slate-700 border-slate-200"
                         }`}
                       >
                         <span>{country.flag}</span>
@@ -3258,7 +3714,7 @@ export default function App() {
                   })}
                   <button
                     onClick={() => setIsCountryModalOpen(true)}
-                    className="px-2.5 py-1 rounded-xl text-[10px] font-extrabold bg-yellow-400/20 text-yellow-300 border border-yellow-400/40 hover:bg-yellow-400/30 shrink-0 cursor-pointer"
+                    className="px-2.5 py-1 rounded-xl text-[10px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 shrink-0 cursor-pointer"
                   >
                     +{GLOBAL_COUNTRIES.length - 10} {currentLang === "ar" ? "دولة أخرى..." : "more countries..."}
                   </button>
@@ -3266,33 +3722,37 @@ export default function App() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-bg-card border border-neutral-900 p-5 rounded-2xl space-y-4">
-                  <span className="font-extrabold text-brand-primary block text-sm border-b border-neutral-900 pb-2">{t.taxIdentitySettings}</span>
+                <div className="bg-white border border-slate-200 p-5 rounded-2xl space-y-4">
+                  <span className="font-extrabold text-slate-800 block text-sm border-b border-slate-200 pb-2">{t.taxIdentitySettings}</span>
                   
                   <div className="space-y-1">
-                    <span className="text-[11px] text-neutral-450 block font-bold">{t.storeNameLabel}</span>
-                    <input type="text" value={settings.storeName} onChange={(e) => setSettings({ ...settings, storeName: e.target.value })} className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs" />
+                    <span className="text-[11px] text-slate-500 block font-bold">{t.storeNameLabel}</span>
+                    <input type="text" value={settings.storeName} onChange={(e) => setSettings({ ...settings, storeName: e.target.value })} className="w-full bg-bg-input border border-slate-500 px-3 py-2 rounded-xl text-xs" />
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
-                      <span className="text-[11px] text-neutral-450 block font-bold">{t.zatcaVatNum}</span>
-                      <input type="text" value={settings.vatNum} onChange={(e) => setSettings({ ...settings, vatNum: e.target.value })} className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs font-mono" />
+                      <span className="text-[11px] text-slate-500 block font-bold">{t.zatcaVatNum}</span>
+                      <input type="text" value={settings.vatNum} onChange={(e) => setSettings({ ...settings, vatNum: e.target.value })} className="w-full bg-bg-input border border-slate-500 px-3 py-2 rounded-xl text-xs font-mono" />
                     </div>
                     <div className="space-y-1">
-                      <span className="text-[11px] text-neutral-450 block font-bold">{t.cashierNameLabel}</span>
-                      <input 
-                        type="text" 
-                        disabled 
-                        value={settings.cashierName || "المسؤول (كاشير تلقائي)"} 
-                        className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs opacity-60 cursor-not-allowed select-none text-neutral-400 font-bold" 
-                      />
+                      <span className="text-[11px] text-slate-500 block font-bold">{currentLang === "ar" ? "السجل التجاري (س.ت)" : "Commercial Reg. (CR)"}</span>
+                      <input type="text" value={settings.crNumber || ""} onChange={(e) => setSettings({ ...settings, crNumber: e.target.value })} className="w-full bg-bg-input border border-slate-500 px-3 py-2 rounded-xl text-xs font-mono" />
                     </div>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[11px] text-slate-500 block font-bold">{t.cashierNameLabel}</span>
+                    <input
+                      type="text"
+                      disabled
+                      value={settings.cashierName || "المسؤول (كاشير تلقائي)"}
+                      className="w-full bg-bg-input border border-slate-500 px-3 py-2 rounded-xl text-xs opacity-60 cursor-not-allowed select-none text-slate-600 font-bold"
+                    />
                   </div>
 
                   <div className="space-y-1">
-                    <span className="text-[11px] text-neutral-450 block font-bold">{t.addressLabel}</span>
-                    <input type="text" value={settings.address} onChange={(e) => setSettings({ ...settings, address: e.target.value })} className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs" />
+                    <span className="text-[11px] text-slate-500 block font-bold">{t.addressLabel}</span>
+                    <input type="text" value={settings.address} onChange={(e) => setSettings({ ...settings, address: e.target.value })} className="w-full bg-bg-input border border-slate-500 px-3 py-2 rounded-xl text-xs" />
                   </div>
 
                   {/* Multi-lingual Selector */}
@@ -3305,7 +3765,7 @@ export default function App() {
                         setCurrentLang(newL);
                         setSettings({ ...settings, language: newL });
                       }}
-                      className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs font-bold text-neutral-300 cursor-pointer"
+                      className="w-full bg-bg-input border border-slate-500 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 cursor-pointer"
                     >
                       <option value="ar">🇸🇦 العربية (Arabic)</option>
                       <option value="en">🇺🇸 English</option>
@@ -3317,44 +3777,44 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="bg-bg-card border border-neutral-900 p-5 rounded-2xl space-y-4 flex flex-col justify-between">
+                <div className="bg-white border border-slate-200 p-5 rounded-2xl space-y-4 flex flex-col justify-between">
                   <div className="space-y-4">
-                    <span className="font-extrabold text-brand-primary block text-sm border-b border-neutral-950 pb-2">{t.invoiceAndInvSettings}</span>
+                    <span className="font-extrabold text-slate-800 block text-sm border-b border-neutral-950 pb-2">{t.invoiceAndInvSettings}</span>
                     
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <span className="text-[11px] text-neutral-450 block font-bold">{t.taxRateLabel}</span>
-                        <input type="number" value={settings.taxRate} onChange={(e) => setSettings({ ...settings, taxRate: parseInt(e.target.value) || 15 })} className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-center" />
+                        <span className="text-[11px] text-slate-500 block font-bold">{t.taxRateLabel}</span>
+                        <input type="number" value={settings.taxRate} onChange={(e) => setSettings({ ...settings, taxRate: parseInt(e.target.value) || 15 })} className="w-full bg-bg-input border border-slate-500 px-3 py-2 rounded-xl text-xs text-center" />
                       </div>
                       <div className="space-y-1">
-                        <span className="text-[11px] text-neutral-450 block font-bold">{t.currencyLabel}</span>
-                        <input type="text" value={settings.currency} onChange={(e) => setSettings({ ...settings, currency: e.target.value })} className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-center font-bold text-neutral-350" />
+                        <span className="text-[11px] text-slate-500 block font-bold">{t.currencyLabel}</span>
+                        <input type="text" value={settings.currency} onChange={(e) => setSettings({ ...settings, currency: e.target.value })} className="w-full bg-bg-input border border-slate-500 px-3 py-2 rounded-xl text-xs text-center font-bold text-slate-600" />
                       </div>
                     </div>
 
                     <div className="flex justify-between items-center">
                       <div className="text-start">
-                        <span className="text-[11px] text-neutral-200 block font-bold">{t.allowNegStockLabel}</span>
-                        <span className="text-[10px] text-neutral-500">{t.allowNegStockSub}</span>
+                        <span className="text-[11px] text-slate-700 block font-bold">{t.allowNegStockLabel}</span>
+                        <span className="text-[10px] text-slate-500">{t.allowNegStockSub}</span>
                       </div>
                       <input type="checkbox" checked={settings.allowNegStock} onChange={(e) => setSettings({ ...settings, allowNegStock: e.target.checked })} className="w-4 h-4 ml-2" />
                     </div>
 
                     <div className="flex justify-between items-center">
                       <div className="text-start">
-                        <span className="text-[11px] text-neutral-200 block font-bold">{t.priceIncludesTaxLabel}</span>
-                        <span className="text-[10px] text-neutral-500">{t.priceIncludesTaxSub}</span>
+                        <span className="text-[11px] text-slate-700 block font-bold">{t.priceIncludesTaxLabel}</span>
+                        <span className="text-[10px] text-slate-500">{t.priceIncludesTaxSub}</span>
                       </div>
                       <input type="checkbox" checked={settings.priceIncludesTax} onChange={(e) => setSettings({ ...settings, priceIncludesTax: e.target.checked })} className="w-4 h-4 ml-2" />
                     </div>
 
                     <div className="flex justify-between items-center pt-2 border-t border-neutral-900/40">
                       <div className="text-start">
-                        <span className="text-[11px] text-emerald-300 block font-bold flex items-center gap-1.5">
-                          <Scale size={14} className="text-emerald-400" />
+                        <span className="text-[11px] text-teal-700 block font-bold flex items-center gap-1.5">
+                          <Scale size={14} className="text-teal-700" />
                           <span>{currentLang === "ar" ? "تفعيل البيع بالوزن والميزان الذكي" : "Enable Smart Scale & Weighted Items"}</span>
                         </span>
-                        <span className="text-[10px] text-neutral-500">
+                        <span className="text-[10px] text-slate-500">
                           {currentLang === "ar" 
                             ? "إظهار قسم الميزان الذكي، حاسبة الكيلوجرام والجرامات، وباركودات الميزان الإلكترونية" 
                             : "Show dedicated scale section, live KG calculator & electronic scale barcodes"}
@@ -3368,11 +3828,11 @@ export default function App() {
                       />
                     </div>
 
-                    {currentTenant === "01003444138" && (
+                    {isSuperAdmin && (
                       <div className="flex justify-between gap-4 items-center pt-2 border-t border-neutral-900/30">
                         <div className="text-start flex-grow">
                           <span className="text-[11px] text-red-400 block font-bold">{appLocalT.stealthAdminLabel[currentLang]}</span>
-                          <span className="text-[9px] text-neutral-500 block">{appLocalT.stealthAdminSub[currentLang]}</span>
+                          <span className="text-[9px] text-slate-500 block">{appLocalT.stealthAdminSub[currentLang]}</span>
                         </div>
                         <input 
                           type="checkbox" 
@@ -3385,12 +3845,12 @@ export default function App() {
                   </div>
 
                     {/* Manual trigger for Admin Dashboard - strictly visible ONLY on Manager account (01003444138) */}
-                    {currentTenant === "01003444138" && (
+                    {isSuperAdmin && (
                       <button 
                         onClick={() => setIsAdminOpen(true)}
                         className="w-full py-3.5 bg-gradient-to-r from-sky-600 via-teal-600 to-emerald-600 hover:from-sky-500 hover:to-emerald-500 text-white border border-teal-300/40 rounded-2xl text-xs font-black cursor-pointer transition-all text-center flex items-center justify-center gap-2 shadow-lg shadow-teal-600/20 mb-3"
                       >
-                        <ShieldCheck size={16} className="text-white" />
+                        <ShieldCheck size={16} className="text-slate-800" />
                         <span>
                           {currentLang === "ar" ? "🛡️ الدخول إلى لوحة تحكم وإدارة المتاجر المشتركة (صفحة المدير العام)" : "🛡️ Access Admin & Subscriber Management Panel (Manager Only)"}
                         </span>
@@ -3403,19 +3863,21 @@ export default function App() {
                   </button>
                 </div>
               </div>
+              </>)}
 
+              {settingsTab === 'invoice' && (<>
               {/* 🎨 STORE LOGO & VISUAL IDENTITY CUSTOMIZATION */}
-              <div className="bg-bg-card border border-neutral-900 p-5 rounded-2xl space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-900 pb-3">
+              <div className="bg-white border border-slate-200 p-5 rounded-2xl space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
                       <Sparkles size={18} />
                     </div>
                     <div>
-                      <span className="font-extrabold text-amber-300 block text-sm">
+                      <span className="font-extrabold text-amber-700 block text-sm">
                         {currentLang === "ar" ? "🖼️ شعار المتجر واللوقو والهوية البصرية" : "🖼️ Store Logo & Visual Identity"}
                       </span>
-                      <span className="text-[10px] text-neutral-450 block">
+                      <span className="text-[10px] text-slate-500 block">
                         {currentLang === "ar" 
                           ? "اختيار صورة أو لوقو مخصص لكل متجر ليظهر في رأس النظام، القائمة الجانبية، وعلى الفاتورة المطبوعة"
                           : "Upload or choose a preset logo to display in the header, sidebar, and printed receipts"}
@@ -3423,7 +3885,7 @@ export default function App() {
                     </div>
                   </div>
                   {settings.logoUrl && (
-                    <span className="text-[10px] bg-emerald-500/15 text-emerald-400 px-2.5 py-1 rounded-full font-bold border border-emerald-500/30 w-fit">
+                    <span className="text-[10px] bg-emerald-50 text-teal-700 px-2.5 py-1 rounded-full font-bold border border-emerald-200 w-fit">
                       {currentLang === "ar" ? "الشعار مفعل ✓" : "Logo Active ✓"}
                     </span>
                   )}
@@ -3431,8 +3893,8 @@ export default function App() {
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {/* Left: Upload and Preview */}
-                  <div className="md:col-span-1 flex flex-col items-center justify-center p-4 bg-neutral-900/60 border border-neutral-800 rounded-2xl text-center space-y-3">
-                    <div className="w-24 h-24 rounded-2xl bg-neutral-800/80 border-2 border-dashed border-amber-400/40 flex items-center justify-center overflow-hidden p-2 relative group shadow-inner">
+                  <div className="md:col-span-1 flex flex-col items-center justify-center p-4 bg-slate-50 border border-slate-200 rounded-2xl text-center space-y-3">
+                    <div className="w-24 h-24 rounded-2xl bg-slate-100 border-2 border-dashed border-amber-200 flex items-center justify-center overflow-hidden p-2 relative group shadow-inner">
                       {settings.logoUrl ? (
                         <img 
                           src={settings.logoUrl} 
@@ -3441,7 +3903,7 @@ export default function App() {
                           referrerPolicy="no-referrer"
                         />
                       ) : (
-                        <div className="text-center text-neutral-500">
+                        <div className="text-center text-slate-500">
                           <ImageIcon size={28} className="mx-auto mb-1 opacity-50" />
                           <span className="text-[9px] block font-bold">{currentLang === "ar" ? "بدون شعار" : "No Logo"}</span>
                         </div>
@@ -3449,7 +3911,7 @@ export default function App() {
                     </div>
 
                     <div className="flex items-center gap-2 w-full">
-                      <label className="flex-1 px-3 py-2 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-xs font-bold rounded-xl border border-amber-500/30 transition-all cursor-pointer text-center">
+                      <label className="flex-1 px-3 py-2 bg-amber-50 hover:bg-amber-50 text-amber-700 text-xs font-bold rounded-xl border border-amber-200 transition-all cursor-pointer text-center">
                         <span>{currentLang === "ar" ? "رفع لوقو من جهازك" : "Upload File"}</span>
                         <input 
                           type="file" 
@@ -3477,7 +3939,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setSettings({ ...settings, logoUrl: undefined })}
-                          className="p-2 bg-red-500/15 hover:bg-red-500/25 text-red-400 rounded-xl border border-red-500/30 transition-all cursor-pointer"
+                          className="p-2 bg-red-50 hover:bg-red-50 text-red-700 rounded-xl border border-red-200 transition-all cursor-pointer"
                           title={currentLang === "ar" ? "حذف اللوقو" : "Remove Logo"}
                         >
                           <RotateCcw size={14} />
@@ -3488,7 +3950,7 @@ export default function App() {
 
                   {/* Right: Quick Category Logo Presets */}
                   <div className="md:col-span-2 space-y-2">
-                    <span className="text-[11px] text-neutral-300 font-bold block">
+                    <span className="text-[11px] text-slate-600 font-bold block">
                       {currentLang === "ar" ? "أو اختر لوقو وأيقونة معتمدة فورياً حسب نشاط متجرك:" : "Or select an instant category preset logo:"}
                     </span>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
@@ -3501,8 +3963,8 @@ export default function App() {
                             onClick={() => setSettings({ ...settings, logoUrl: preset.logoUrl })}
                             className={`p-2.5 rounded-xl border text-right transition-all cursor-pointer flex items-center gap-2 ${
                               isSelected
-                                ? "bg-amber-500/20 border-amber-400 text-amber-200 shadow-md font-bold"
-                                : "bg-bg-input border-neutral-850 text-neutral-350 hover:border-neutral-700"
+                                ? "bg-amber-50 border-amber-400 text-amber-700 shadow-md font-bold"
+                                : "bg-bg-input border-slate-300 text-slate-600 hover:border-slate-200"
                             }`}
                           >
                             <span className="text-base">{preset.icon}</span>
@@ -3514,19 +3976,21 @@ export default function App() {
                   </div>
                 </div>
               </div>
+              </>)}
 
+              {settingsTab === 'data' && (<>
               {/* 🕒 TIMEZONE, DATE & CALENDAR SYSTEM CONFIGURATION */}
-              <div className="bg-bg-card border border-neutral-900 p-5 rounded-2xl space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-900 pb-3">
+              <div className="bg-white border border-slate-200 p-5 rounded-2xl space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-xl bg-blue-50 text-teal-700 flex items-center justify-center">
                       <Clock size={18} />
                     </div>
                     <div>
-                      <span className="font-extrabold text-blue-300 block text-sm">
+                      <span className="font-extrabold text-slate-700 block text-sm">
                         {currentLang === "ar" ? "🌍 ضبط الوقت، التاريخ، والمنطقة الزمنية (لجميع البلدان)" : "🌍 Timezone, Date & Calendar Calibration"}
                       </span>
-                      <span className="text-[10px] text-neutral-450 block">
+                      <span className="text-[10px] text-slate-500 block">
                         {currentLang === "ar" 
                           ? "معايرة دقيقة لساعة النظام وتاريخ الفواتير حسب الدولة، مع دعم التقويم الهجري والميلادي"
                           : "Calibrate system time, offset, 12/24 hour display, and Gregorian / Hijri calendar"}
@@ -3535,10 +3999,10 @@ export default function App() {
                   </div>
 
                   {/* Real-time Live Clock Preview Badge */}
-                  <div className="bg-blue-950/60 border border-blue-800/40 px-3 py-1.5 rounded-xl flex items-center gap-2 text-blue-300 font-mono text-xs shadow-sm">
-                    <Clock size={13} className="text-blue-400 animate-spin" style={{ animationDuration: "12s" }} />
+                  <div className="bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-xl flex items-center gap-2 text-slate-700 font-mono text-xs shadow-sm">
+                    <Clock size={13} className="text-teal-700 animate-spin" style={{ animationDuration: "12s" }} />
                     <span className="font-bold">{currentTime || "00:00:00"}</span>
-                    <span className="text-[10px] text-blue-200/80 font-sans border-r border-blue-800 pr-2 mr-1">{currentDate}</span>
+                    <span className="text-[10px] text-slate-600/80 font-sans border-r border-blue-200 pr-2 mr-1">{currentDate}</span>
                   </div>
                 </div>
 
@@ -3546,13 +4010,13 @@ export default function App() {
                   {/* Timezone & Manual Offset */}
                   <div className="space-y-3">
                     <div className="space-y-1">
-                      <span className="text-[11px] text-neutral-350 block font-bold">
+                      <span className="text-[11px] text-slate-600 block font-bold">
                         {currentLang === "ar" ? "المنطقة الزمنية للمتجر (Timezone):" : "Store Timezone:"}
                       </span>
                       <select
                         value={settings.timezone || "Asia/Riyadh"}
                         onChange={(e) => setSettings({ ...settings, timezone: e.target.value })}
-                        className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-neutral-200 font-bold cursor-pointer"
+                        className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-700 font-bold cursor-pointer"
                       >
                         {GLOBAL_TIMEZONES.map((tz) => (
                           <option key={tz.value} value={tz.value}>
@@ -3564,8 +4028,8 @@ export default function App() {
 
                     <div className="space-y-1">
                       <div className="flex justify-between items-center text-[11px]">
-                        <span className="text-neutral-350 font-bold">{currentLang === "ar" ? "تعديل فارق الساعات يدوياً (Offset):" : "Manual Hour Offset:"}</span>
-                        <span className="font-mono text-blue-400 font-bold">
+                        <span className="text-slate-600 font-bold">{currentLang === "ar" ? "تعديل فارق الساعات يدوياً (Offset):" : "Manual Hour Offset:"}</span>
+                        <span className="font-mono text-teal-700 font-bold">
                           {(settings.timeOffsetHours || 0) >= 0 ? `+${settings.timeOffsetHours || 0}` : settings.timeOffsetHours} {currentLang === "ar" ? "ساعة" : "hrs"}
                         </span>
                       </div>
@@ -3584,7 +4048,7 @@ export default function App() {
                   {/* Calendar Format & 12/24 Hours */}
                   <div className="space-y-3">
                     <div className="space-y-1">
-                      <span className="text-[11px] text-neutral-350 block font-bold">
+                      <span className="text-[11px] text-slate-600 block font-bold">
                         {currentLang === "ar" ? "نظام التقويم والتاريخ في الفواتير والنظام:" : "Calendar & Date Format:"}
                       </span>
                       <div className="grid grid-cols-3 gap-2">
@@ -3593,8 +4057,8 @@ export default function App() {
                           onClick={() => setSettings({ ...settings, dateFormatType: "gregorian" })}
                           className={`p-2 rounded-xl border text-center transition-all cursor-pointer text-xs font-bold ${
                             !settings.dateFormatType || settings.dateFormatType === "gregorian"
-                              ? "bg-blue-500/20 border-blue-400 text-blue-200 shadow-sm"
-                              : "bg-bg-input border-neutral-850 text-neutral-400"
+                              ? "bg-blue-50 border-blue-400 text-slate-600 shadow-sm"
+                              : "bg-bg-input border-slate-300 text-slate-600"
                           }`}
                         >
                           <span>{currentLang === "ar" ? "📅 ميلادي" : "Gregorian"}</span>
@@ -3604,8 +4068,8 @@ export default function App() {
                           onClick={() => setSettings({ ...settings, dateFormatType: "hijri" })}
                           className={`p-2 rounded-xl border text-center transition-all cursor-pointer text-xs font-bold ${
                             settings.dateFormatType === "hijri"
-                              ? "bg-blue-500/20 border-blue-400 text-blue-200 shadow-sm"
-                              : "bg-bg-input border-neutral-850 text-neutral-400"
+                              ? "bg-blue-50 border-blue-400 text-slate-600 shadow-sm"
+                              : "bg-bg-input border-slate-300 text-slate-600"
                           }`}
                         >
                           <span>{currentLang === "ar" ? "🌙 هجري" : "Hijri"}</span>
@@ -3615,8 +4079,8 @@ export default function App() {
                           onClick={() => setSettings({ ...settings, dateFormatType: "both" })}
                           className={`p-2 rounded-xl border text-center transition-all cursor-pointer text-xs font-bold ${
                             settings.dateFormatType === "both"
-                              ? "bg-blue-500/20 border-blue-400 text-blue-200 shadow-sm"
-                              : "bg-bg-input border-neutral-850 text-neutral-400"
+                              ? "bg-blue-50 border-blue-400 text-slate-600 shadow-sm"
+                              : "bg-bg-input border-slate-300 text-slate-600"
                           }`}
                         >
                           <span>{currentLang === "ar" ? "✨ كلاهما" : "Both"}</span>
@@ -3625,7 +4089,7 @@ export default function App() {
                     </div>
 
                     <div className="space-y-1">
-                      <span className="text-[11px] text-neutral-350 block font-bold">
+                      <span className="text-[11px] text-slate-600 block font-bold">
                         {currentLang === "ar" ? "تنسيق عرض الوقت بالساعات:" : "Time Format:"}
                       </span>
                       <div className="grid grid-cols-2 gap-2">
@@ -3634,8 +4098,8 @@ export default function App() {
                           onClick={() => setSettings({ ...settings, timeFormatType: "12h" })}
                           className={`p-2 rounded-xl border text-center transition-all cursor-pointer text-xs font-bold ${
                             !settings.timeFormatType || settings.timeFormatType === "12h"
-                              ? "bg-blue-500/20 border-blue-400 text-blue-200 shadow-sm"
-                              : "bg-bg-input border-neutral-850 text-neutral-400"
+                              ? "bg-blue-50 border-blue-400 text-slate-600 shadow-sm"
+                              : "bg-bg-input border-slate-300 text-slate-600"
                           }`}
                         >
                           <span>{currentLang === "ar" ? "12 ساعة (ص / م)" : "12-Hour (AM/PM)"}</span>
@@ -3645,8 +4109,8 @@ export default function App() {
                           onClick={() => setSettings({ ...settings, timeFormatType: "24h" })}
                           className={`p-2 rounded-xl border text-center transition-all cursor-pointer text-xs font-bold ${
                             settings.timeFormatType === "24h"
-                              ? "bg-blue-500/20 border-blue-400 text-blue-200 shadow-sm"
-                              : "bg-bg-input border-neutral-850 text-neutral-400"
+                              ? "bg-blue-50 border-blue-400 text-slate-600 shadow-sm"
+                              : "bg-bg-input border-slate-300 text-slate-600"
                           }`}
                         >
                           <span>{currentLang === "ar" ? "24 ساعة (عسكري/دولي)" : "24-Hour"}</span>
@@ -3657,12 +4121,12 @@ export default function App() {
                 </div>
 
                 {/* Auto Backup on Exit Toggle */}
-                <div className="flex justify-between items-center pt-3 border-t border-neutral-900/50 bg-blue-950/20 p-3 rounded-xl border border-blue-900/30">
+                <div className="flex justify-between items-center pt-3 border-t border-slate-200 bg-blue-50 p-3 rounded-xl border border-blue-200">
                   <div className="text-start">
-                    <span className="text-xs text-blue-300 block font-black">
+                    <span className="text-xs text-slate-700 block font-black">
                       {currentLang === "ar" ? "🛡️ النسخ الاحتياطي التلقائي عند إغلاق/الخروج من البرنامج" : "🛡️ Automatic Daily Backup on Exit"}
                     </span>
-                    <span className="text-[10px] text-neutral-400 block mt-0.5">
+                    <span className="text-[10px] text-slate-600 block mt-0.5">
                       {currentLang === "ar"
                         ? "تصدير نسخة احتياطية فورية (.json) لجهازك وتلخيص مبيعات اليوم عند تسجيل الخروج لحفظ كافة المعاملات"
                         : "Prompt instant .json backup download and daily Z-Report summary when exiting the app"}
@@ -3678,21 +4142,21 @@ export default function App() {
               </div>
 
               {/* Full Data Backup, Restore & Code Migration Section */}
-              <div className="bg-gradient-to-br from-[#0c1a2c] via-[#091522] to-[#070e17] border-2 border-blue-500/30 p-5 sm:p-6 rounded-3xl space-y-5 shadow-xl relative overflow-hidden">
+              <div className="bg-white border border-slate-200 p-5 sm:p-6 rounded-3xl space-y-5 shadow-xl relative overflow-hidden">
                 {/* Visual Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-blue-500/20 pb-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-blue-200 pb-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-blue-500/20 border border-blue-400/40 text-blue-400 flex items-center justify-center shadow-md shadow-blue-500/10 shrink-0">
+                    <div className="w-10 h-10 rounded-2xl bg-blue-50 border border-blue-200 text-teal-700 flex items-center justify-center shadow-md shadow-blue-500/10 shrink-0">
                       <Database size={22} />
                     </div>
                     <div>
-                      <h3 className="text-base font-black text-white flex items-center gap-2">
+                      <h3 className="text-base font-black text-slate-800 flex items-center gap-2">
                         <span>{currentLang === "ar" ? "📦 مركز النسخ الاحتياطي واستعادة البيانات والترحيل البرمجي" : "📦 Full Backup, Restore & Code Migration Hub"}</span>
-                        <span className="text-[10px] bg-blue-500/20 text-blue-300 px-2.5 py-0.5 rounded-full border border-blue-400/30 font-bold">
+                        <span className="text-[10px] bg-blue-50 text-slate-700 px-2.5 py-0.5 rounded-full border border-blue-200 font-bold">
                           {currentLang === "ar" ? "حماية وتحديث 100%" : "Zero Data Loss"}
                         </span>
                       </h3>
-                      <p className="text-xs text-blue-200/70 font-bold mt-0.5">
+                      <p className="text-xs text-slate-600/70 font-bold mt-0.5">
                         {currentLang === "ar" 
                           ? "حفظ نسخة شاملة من جميع المنتجات، الفواتير، المعاملات، الحسابات، والديون لإرسالها أثناء تحديثات وتطوير البرنامج واسترجاعها بضغطة زر واحدة."
                           : "Export and import your complete database (products, sales, debts, employees) for safe updates and migration."}
@@ -3711,35 +4175,35 @@ export default function App() {
 
                 {/* Live Data Summary Pills */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <div className="bg-blue-950/40 border border-blue-800/30 p-3 rounded-2xl text-center">
-                    <span className="text-[10px] text-blue-300/80 font-bold block mb-1">
+                  <div className="bg-blue-50 border border-blue-200 p-3 rounded-2xl text-center">
+                    <span className="text-[10px] text-slate-700/80 font-bold block mb-1">
                       {currentLang === "ar" ? "المنتجات المسجلة" : "Total Products"}
                     </span>
-                    <span className="text-lg font-black text-white font-mono">
+                    <span className="text-lg font-black text-slate-800 font-mono">
                       {products.filter(p => !p.is_deleted).length}
                     </span>
                   </div>
-                  <div className="bg-emerald-950/40 border border-emerald-800/30 p-3 rounded-2xl text-center">
-                    <span className="text-[10px] text-emerald-300/80 font-bold block mb-1">
+                  <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-2xl text-center">
+                    <span className="text-[10px] text-teal-700/80 font-bold block mb-1">
                       {currentLang === "ar" ? "الفواتير والمبيعات" : "Sales Records"}
                     </span>
-                    <span className="text-lg font-black text-emerald-300 font-mono">
+                    <span className="text-lg font-black text-teal-700 font-mono">
                       {sales.length}
                     </span>
                   </div>
-                  <div className="bg-purple-950/40 border border-purple-800/30 p-3 rounded-2xl text-center">
-                    <span className="text-[10px] text-purple-300/80 font-bold block mb-1">
+                  <div className="bg-purple-50 border border-purple-200 p-3 rounded-2xl text-center">
+                    <span className="text-[10px] text-purple-700 font-bold block mb-1">
                       {currentLang === "ar" ? "المعاملات وسجل النقدية" : "Cashbox Logs"}
                     </span>
-                    <span className="text-lg font-black text-purple-300 font-mono">
+                    <span className="text-lg font-black text-purple-700 font-mono">
                       {transactions.length}
                     </span>
                   </div>
-                  <div className="bg-amber-950/40 border border-amber-800/30 p-3 rounded-2xl text-center">
-                    <span className="text-[10px] text-amber-300/80 font-bold block mb-1">
+                  <div className="bg-amber-50 border border-amber-200 p-3 rounded-2xl text-center">
+                    <span className="text-[10px] text-amber-700 font-bold block mb-1">
                       {currentLang === "ar" ? "سجلات الديون والعملاء" : "Customer Debts"}
                     </span>
-                    <span className="text-lg font-black text-amber-300 font-mono">
+                    <span className="text-lg font-black text-amber-700 font-mono">
                       {debts.length}
                     </span>
                   </div>
@@ -3770,22 +4234,22 @@ export default function App() {
                       });
                       downloadBackupJsonFile(payload);
                     }}
-                    className="p-3.5 bg-blue-500/15 hover:bg-blue-500/25 border border-blue-400/40 rounded-2xl text-right transition-all cursor-pointer flex items-center justify-between group active:scale-95"
+                    className="p-3.5 bg-blue-50 hover:bg-blue-50 border border-blue-200 rounded-2xl text-right transition-all cursor-pointer flex items-center justify-between group active:scale-95"
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-blue-500/20 text-blue-300 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                      <div className="w-8 h-8 rounded-xl bg-blue-50 text-slate-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                         <Download size={16} />
                       </div>
                       <div>
-                        <span className="text-xs font-black text-white block">
+                        <span className="text-xs font-black text-slate-800 block">
                           {currentLang === "ar" ? "تحميل ملف النسخة (.json)" : "Download Backup File (.json)"}
                         </span>
-                        <span className="text-[9.5px] text-blue-300/70 font-bold block">
+                        <span className="text-[9.5px] text-slate-700/70 font-bold block">
                           {currentLang === "ar" ? "تصدير فوري لكامل البيانات لملف بجهازك" : "Instant JSON export to your device"}
                         </span>
                       </div>
                     </div>
-                    <ArrowDownToLine size={14} className="text-blue-400 group-hover:translate-y-0.5 transition-transform" />
+                    <ArrowDownToLine size={14} className="text-teal-700 group-hover:translate-y-0.5 transition-transform" />
                   </button>
 
                   {/* 2. Copy Code for AI / Code Migration */}
@@ -3816,67 +4280,69 @@ export default function App() {
                           : "📋 Backup JSON code copied to clipboard! You can paste it into the code/chat."
                       );
                     }}
-                    className="p-3.5 bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/40 rounded-2xl text-right transition-all cursor-pointer flex items-center justify-between group active:scale-95"
+                    className="p-3.5 bg-teal-50 hover:bg-teal-50 border border-teal-200 rounded-2xl text-right transition-all cursor-pointer flex items-center justify-between group active:scale-95"
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-teal-500/20 text-teal-300 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                      <div className="w-8 h-8 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                         <Copy size={16} />
                       </div>
                       <div>
-                        <span className="text-xs font-black text-white block">
+                        <span className="text-xs font-black text-slate-800 block">
                           {currentLang === "ar" ? "نسخ كود الترحيل للبرنامج" : "Copy Code for Migration"}
                         </span>
-                        <span className="text-[9.5px] text-teal-300/70 font-bold block">
+                        <span className="text-[9.5px] text-teal-700 font-bold block">
                           {currentLang === "ar" ? "لصقه في الشات لتسجيل البيانات تلقائياً" : "Copy raw JSON to clipboard"}
                         </span>
                       </div>
                     </div>
-                    <Copy size={14} className="text-teal-400 group-hover:scale-110 transition-transform" />
+                    <Copy size={14} className="text-teal-700 group-hover:scale-110 transition-transform" />
                   </button>
 
                   {/* 3. Restore / Import Modal */}
                   <button
                     type="button"
                     onClick={() => setIsBackupModalOpen(true)}
-                    className="p-3.5 bg-purple-500/15 hover:bg-purple-500/25 border border-purple-400/40 rounded-2xl text-right transition-all cursor-pointer flex items-center justify-between group active:scale-95"
+                    className="p-3.5 bg-purple-50 hover:bg-purple-50 border border-purple-200 rounded-2xl text-right transition-all cursor-pointer flex items-center justify-between group active:scale-95"
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                      <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                         <Upload size={16} />
                       </div>
                       <div>
-                        <span className="text-xs font-black text-white block">
+                        <span className="text-xs font-black text-slate-800 block">
                           {currentLang === "ar" ? "استيراد واسترجاع نسخة" : "Import & Restore"}
                         </span>
-                        <span className="text-[9.5px] text-purple-300/70 font-bold block">
+                        <span className="text-[9.5px] text-purple-700 font-bold block">
                           {currentLang === "ar" ? "رفع ملف أو لصق كود وتطبيقها فوراً" : "Upload file or paste code"}
                         </span>
                       </div>
                     </div>
-                    <Upload size={14} className="text-purple-400 group-hover:-translate-y-0.5 transition-transform" />
+                    <Upload size={14} className="text-purple-700 group-hover:-translate-y-0.5 transition-transform" />
                   </button>
                 </div>
               </div>
+              </>)}
 
+              {settingsTab === 'invoice' && (<>
               {/* Custom Store QR Code Settings */}
-              <div className="bg-bg-card border border-neutral-900 p-5 rounded-2xl space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-900 pb-3">
+              <div className="bg-white border border-slate-200 p-5 rounded-2xl space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-teal-500/20 text-teal-400 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
                       <QrCode size={18} />
                     </div>
                     <div>
-                      <span className="font-extrabold text-teal-300 block text-sm">
+                      <span className="font-extrabold text-teal-700 block text-sm">
                         {currentLang === "ar" ? "إعدادات رمز الاستجابة السريعة (QR Code) للفواتير" : "Store Receipt QR Code Configuration"}
                       </span>
-                      <span className="text-[10px] text-neutral-450 block">
+                      <span className="text-[10px] text-slate-500 block">
                         {currentLang === "ar" 
                           ? "تخصيص كود QR المطبوع على الفاتورة لكل متجر (الرمز الضريبي، رابط تقييم/موقع، أو صورة خاصة)"
                           : "Configure store-specific QR code on receipts (Tax e-Invoice, custom link, or uploaded store QR image)"}
                       </span>
                     </div>
                   </div>
-                  <span className="text-[10px] bg-teal-500/10 text-teal-400 px-2.5 py-1 rounded-full font-bold border border-teal-500/20 w-fit">
+                  <span className="text-[10px] bg-teal-50 text-teal-700 px-2.5 py-1 rounded-full font-bold border border-teal-200 w-fit">
                     {currentLang === "ar" ? "طباعة واضحة 100% ✓" : "High Contrast Print ✓"}
                   </span>
                 </div>
@@ -3888,8 +4354,8 @@ export default function App() {
                     onClick={() => setSettings({ ...settings, qrCodeType: "zatca_auto" })}
                     className={`p-3 rounded-xl border text-right transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
                       !settings.qrCodeType || settings.qrCodeType === "zatca_auto"
-                        ? "bg-teal-500/15 border-teal-400/50 text-teal-200 shadow-sm shadow-teal-500/10"
-                        : "bg-bg-input border-neutral-850 text-neutral-400 hover:border-neutral-700"
+                        ? "bg-teal-50 border-teal-200 text-teal-700 shadow-sm shadow-teal-500/10"
+                        : "bg-bg-input border-slate-300 text-slate-600 hover:border-slate-200"
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -3897,10 +4363,10 @@ export default function App() {
                         {currentLang === "ar" ? "⚡ الفوترة الإلكترونية (تلقائي)" : "⚡ Auto Tax e-Invoice"}
                       </span>
                       {(!settings.qrCodeType || settings.qrCodeType === "zatca_auto") && (
-                        <CheckCircle2 size={14} className="text-teal-400" />
+                        <CheckCircle2 size={14} className="text-teal-700" />
                       )}
                     </div>
-                    <span className="text-[9.5px] text-neutral-450 leading-relaxed">
+                    <span className="text-[9.5px] text-slate-500 leading-relaxed">
                       {currentLang === "ar" ? "تشفير TLV Base64 القياسي لمتطلبات هيئة الزكاة والضريبة والجمارك" : "Standard TLV Base64 ZATCA/Tax e-Invoice QR"}
                     </span>
                   </button>
@@ -3910,8 +4376,8 @@ export default function App() {
                     onClick={() => setSettings({ ...settings, qrCodeType: "custom_link" })}
                     className={`p-3 rounded-xl border text-right transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
                       settings.qrCodeType === "custom_link"
-                        ? "bg-teal-500/15 border-teal-400/50 text-teal-200 shadow-sm shadow-teal-500/10"
-                        : "bg-bg-input border-neutral-850 text-neutral-400 hover:border-neutral-700"
+                        ? "bg-teal-50 border-teal-200 text-teal-700 shadow-sm shadow-teal-500/10"
+                        : "bg-bg-input border-slate-300 text-slate-600 hover:border-slate-200"
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -3919,10 +4385,10 @@ export default function App() {
                         {currentLang === "ar" ? "🔗 رابط مخصص (تقييم/موقع)" : "🔗 Custom Store Link"}
                       </span>
                       {settings.qrCodeType === "custom_link" && (
-                        <CheckCircle2 size={14} className="text-teal-400" />
+                        <CheckCircle2 size={14} className="text-teal-700" />
                       )}
                     </div>
-                    <span className="text-[9.5px] text-neutral-450 leading-relaxed">
+                    <span className="text-[9.5px] text-slate-500 leading-relaxed">
                       {currentLang === "ar" ? "رابط تقييم جوجل ماب، موقع المتجر، صفحة انستغرام أو واتساب" : "Google Maps review, website, Instagram or WhatsApp link"}
                     </span>
                   </button>
@@ -3932,8 +4398,8 @@ export default function App() {
                     onClick={() => setSettings({ ...settings, qrCodeType: "custom_image" })}
                     className={`p-3 rounded-xl border text-right transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
                       settings.qrCodeType === "custom_image"
-                        ? "bg-teal-500/15 border-teal-400/50 text-teal-200 shadow-sm shadow-teal-500/10"
-                        : "bg-bg-input border-neutral-850 text-neutral-400 hover:border-neutral-700"
+                        ? "bg-teal-50 border-teal-200 text-teal-700 shadow-sm shadow-teal-500/10"
+                        : "bg-bg-input border-slate-300 text-slate-600 hover:border-slate-200"
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -3941,10 +4407,10 @@ export default function App() {
                         {currentLang === "ar" ? "🖼️ رفع صورة QR خاصة بالمتجر" : "🖼️ Upload Store QR Image"}
                       </span>
                       {settings.qrCodeType === "custom_image" && (
-                        <CheckCircle2 size={14} className="text-teal-400" />
+                        <CheckCircle2 size={14} className="text-teal-700" />
                       )}
                     </div>
-                    <span className="text-[9.5px] text-neutral-450 leading-relaxed">
+                    <span className="text-[9.5px] text-slate-500 leading-relaxed">
                       {currentLang === "ar" ? "رفع صورة كود QR الجاهز الخاص بمتجرك مباشرة من جهازك" : "Upload your pre-existing store QR code graphic image"}
                     </span>
                   </button>
@@ -3955,7 +4421,7 @@ export default function App() {
                   <div className="md:col-span-2 space-y-3">
                     {settings.qrCodeType === "custom_link" && (
                       <div className="space-y-1.5 animate-fade-in">
-                        <span className="text-[11px] text-teal-300 block font-bold flex items-center gap-1.5">
+                        <span className="text-[11px] text-teal-700 block font-bold flex items-center gap-1.5">
                           <LinkIcon size={13} />
                           <span>{currentLang === "ar" ? "الرابط أو العنوان المخصص (URL / Link):" : "Custom Link / URL:"}</span>
                         </span>
@@ -3964,10 +4430,10 @@ export default function App() {
                           value={settings.customQrUrl || ""}
                           placeholder={currentLang === "ar" ? "https://maps.app.goo.gl/... أو https://instagram.com/..." : "https://maps.app.goo.gl/... or https://yourstore.com"}
                           onChange={(e) => setSettings({ ...settings, customQrUrl: e.target.value })}
-                          className="w-full bg-bg-input border border-neutral-850 px-3 py-2.5 rounded-xl text-xs font-mono text-teal-200 focus:border-teal-400 transition-colors"
+                          className="w-full bg-bg-input border border-slate-300 px-3 py-2.5 rounded-xl text-xs font-mono text-teal-700 focus:border-teal-400 transition-colors"
                           dir="ltr"
                         />
-                        <span className="text-[9.5px] text-neutral-450 block">
+                        <span className="text-[9.5px] text-slate-500 block">
                           {currentLang === "ar" 
                             ? "💡 سيقوم النظام تلقائياً بتوليد كود QR فوري عالي التباين والدقة يطبع بسلاسة على الطابعات الحرارية وطباعة النظام."
                             : "💡 The system automatically generates a crisp, high-contrast QR code optimized for thermal printing."}
@@ -3977,7 +4443,7 @@ export default function App() {
 
                     {settings.qrCodeType === "custom_image" && (
                       <div className="space-y-2 animate-fade-in">
-                        <span className="text-[11px] text-teal-300 block font-bold flex items-center gap-1.5">
+                        <span className="text-[11px] text-teal-700 block font-bold flex items-center gap-1.5">
                           <ImageIcon size={13} />
                           <span>{currentLang === "ar" ? "اختيار صورة كود QR للمتجر:" : "Select Store QR Image:"}</span>
                         </span>
@@ -4009,7 +4475,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => setSettings({ ...settings, customQrImage: "" })}
-                              className="px-3 py-2.5 bg-red-500/15 hover:bg-red-500/25 text-red-400 text-xs font-bold rounded-xl border border-red-500/30 transition-all cursor-pointer"
+                              className="px-3 py-2.5 bg-red-50 hover:bg-red-50 text-red-700 text-xs font-bold rounded-xl border border-red-200 transition-all cursor-pointer"
                             >
                               {currentLang === "ar" ? "إزالة الصورة" : "Remove"}
                             </button>
@@ -4020,7 +4486,7 @@ export default function App() {
 
                     {/* Custom Title Label on Printed Receipt */}
                     <div className="space-y-1.5 pt-1">
-                      <span className="text-[11px] text-neutral-450 block font-bold">
+                      <span className="text-[11px] text-slate-500 block font-bold">
                         {currentLang === "ar" ? "عنوان/تسمية الرمز المطبوع أسفل QR في الفاتورة (اختياري):" : "Custom Label Below QR on Receipt (Optional):"}
                       </span>
                       <input
@@ -4034,14 +4500,14 @@ export default function App() {
                             : (currentLang === "ar" ? "افتراضي: رمز التحقق الضريبي المعتمد" : "Default: Approved Tax e-Invoice")
                         }
                         onChange={(e) => setSettings({ ...settings, customQrTitle: e.target.value })}
-                        className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs text-neutral-200"
+                        className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs text-slate-700"
                       />
                     </div>
                   </div>
 
                   {/* Live Receipt QR Preview Card */}
-                  <div className="bg-neutral-900/60 border border-neutral-800 p-3.5 rounded-xl flex flex-col items-center justify-center text-center">
-                    <span className="text-[10px] text-neutral-450 font-bold mb-2">
+                  <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl flex flex-col items-center justify-center text-center">
+                    <span className="text-[10px] text-slate-500 font-bold mb-2">
                       {currentLang === "ar" ? "معاينة الرمز المطبوع على الفاتورة" : "Live Receipt QR Preview"}
                     </span>
                     <div className="p-2.5 bg-white rounded-xl shadow-md border border-neutral-200 inline-block">
@@ -4067,7 +4533,7 @@ export default function App() {
                         </div>
                       )}
                     </div>
-                    <span className="text-[9px] text-teal-400 font-bold mt-2 truncate max-w-[170px]">
+                    <span className="text-[9px] text-teal-700 font-bold mt-2 truncate max-w-[170px]">
                       {settings.customQrTitle || (
                         settings.qrCodeType === "custom_link" 
                           ? (currentLang === "ar" ? "✓ رابط المتجر المعتمد" : "✓ Store Custom Link")
@@ -4081,66 +4547,67 @@ export default function App() {
               </div>
 
               {/* Bank Transfer Details settings */}
-              <div className="bg-bg-card border border-neutral-900 p-5 rounded-2xl space-y-4">
-                <span className="font-extrabold text-purple-400 block text-sm border-b border-neutral-900 pb-2">{appLocalT.bankSettingsTitle[currentLang]}</span>
-                <p className="text-[10px] text-neutral-500">{appLocalT.bankSettingsSub[currentLang]}</p>
+              <div className="bg-white border border-slate-200 p-5 rounded-2xl space-y-4">
+                <span className="font-extrabold text-purple-700 block text-sm border-b border-slate-200 pb-2">{appLocalT.bankSettingsTitle[currentLang]}</span>
+                <p className="text-[10px] text-slate-500">{appLocalT.bankSettingsSub[currentLang]}</p>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div className="space-y-1">
-                    <span className="text-[11px] text-neutral-450 block font-bold">{appLocalT.bankNameLabel[currentLang]}</span>
+                    <span className="text-[11px] text-slate-500 block font-bold">{appLocalT.bankNameLabel[currentLang]}</span>
                     <input 
                       type="text" 
                       value={settings.bankName || ""} 
                       placeholder={appLocalT.bankNamePlaceholder[currentLang]} 
                       onChange={(e) => setSettings({ ...settings, bankName: e.target.value })} 
-                      className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs" 
+                      className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs" 
                     />
                   </div>
                   <div className="space-y-1">
-                    <span className="text-[11px] text-neutral-450 block font-bold">{appLocalT.bankAccountLabel[currentLang]}</span>
+                    <span className="text-[11px] text-slate-500 block font-bold">{appLocalT.bankAccountLabel[currentLang]}</span>
                     <input 
                       type="text" 
                       value={settings.bankAccount || ""} 
                       placeholder={appLocalT.bankAccountPlaceholder[currentLang]} 
                       onChange={(e) => setSettings({ ...settings, bankAccount: e.target.value })} 
-                      className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs font-mono" 
+                      className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs font-mono" 
                     />
                   </div>
                   <div className="space-y-1">
-                    <span className="text-[11px] text-neutral-450 block font-bold">{appLocalT.ibanLabel[currentLang]}</span>
+                    <span className="text-[11px] text-slate-500 block font-bold">{appLocalT.ibanLabel[currentLang]}</span>
                     <input 
                       type="text" 
                       value={settings.iban || ""} 
                       placeholder={appLocalT.ibanPlaceholder[currentLang]} 
                       onChange={(e) => setSettings({ ...settings, iban: e.target.value })} 
-                      className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs font-mono" 
+                      className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs font-mono" 
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <span className="text-[11px] text-neutral-450 block font-bold">{appLocalT.paymentInstructionsLabel[currentLang]}</span>
+                  <span className="text-[11px] text-slate-500 block font-bold">{appLocalT.paymentInstructionsLabel[currentLang]}</span>
                   <textarea 
                     rows={2} 
                     value={settings.paymentInstructions || ""} 
                     placeholder={appLocalT.paymentInstructionsPlaceholder[currentLang]} 
                     onChange={(e) => setSettings({ ...settings, paymentInstructions: e.target.value })} 
-                    className="w-full bg-bg-input border border-neutral-850 px-3 py-2 rounded-xl text-xs resize-none" 
+                    className="w-full bg-bg-input border border-slate-300 px-3 py-2 rounded-xl text-xs resize-none" 
                   />
                 </div>
               </div>
+              </>)}
 
               {/* Save Settings Bar */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl shrink-0 mt-2">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 bg-white border border-slate-200 rounded-2xl shrink-0 mt-2">
                 <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+                  <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-teal-700 shrink-0">
                     <CheckCircle2 size={16} />
                   </div>
                   <div className="text-right">
-                    <span className="font-extrabold text-[#d2f4ea] block text-xs">
+                    <span className="font-extrabold text-slate-800 block text-xs">
                       {currentLang === "ar" ? "حفظ مستمر وآمن تلقائياً" : "Automatic Continuous Cloud Savings Active"}
                     </span>
-                    <span className="text-[10px] text-emerald-400/85 block">
+                    <span className="text-[10px] text-slate-500 block">
                       {currentLang === "ar" 
                         ? "يتم الحفظ تلقائياً في قاعدة البيانات فور التعديل، ويمكنك التأكيد اليدوي أيضاً." 
                         : "Modified parameters are automatically written; force an immediate synchronization manually here."}
@@ -4149,7 +4616,7 @@ export default function App() {
                 </div>
                 <button
                   onClick={handleSaveAllSettings}
-                  className="w-full sm:w-auto px-6 py-2.5 bg-emerald-500 text-neutral-950 font-black text-xs rounded-xl hover:bg-emerald-400 active:scale-95 transition-all text-center flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-500/10 shrink-0"
+                  className="w-full sm:w-auto px-6 py-2.5 bg-teal-600 text-white font-black text-xs rounded-xl hover:bg-teal-700 active:scale-95 transition-all text-center flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-500/10 shrink-0"
                 >
                   <Save size={14} />
                   <span>
@@ -4161,70 +4628,42 @@ export default function App() {
               </div>
             </div>
           )}
+          </div>
         </div>
 
-        {/* MOBILE PERSISTENT BOTTOM NAVIGATION BAR */}
-        <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#091a24]/95 backdrop-blur-xl border-t border-teal-500/30 px-2 py-1.5 flex items-center justify-around text-white shadow-2xl select-none dir-rtl">
-          <button
-            type="button"
-            onClick={() => setActivePage("pos")}
-            className={`flex flex-col items-center justify-center p-1.5 rounded-xl transition-all cursor-pointer min-w-[56px] ${
-              activePage === "pos" ? "text-teal-300 font-black bg-teal-500/20 border border-teal-400/40 shadow-sm" : "text-neutral-300 hover:text-white"
-            }`}
-          >
-            <ShoppingCart size={18} />
-            <span className="text-[9.5px] font-bold mt-0.5">{t.pos}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActivePage("active_shift")}
-            className={`flex flex-col items-center justify-center p-1.5 rounded-xl transition-all cursor-pointer min-w-[56px] ${
-              activePage === "active_shift" ? "text-teal-300 font-black bg-teal-500/20 border border-teal-400/40 shadow-sm" : "text-neutral-300 hover:text-white"
-            }`}
-          >
-            <Coins size={18} />
-            <span className="text-[9.5px] font-bold mt-0.5">{currentLang === "en" ? "Shift" : "الوردية"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActivePage("inventory")}
-            className={`flex flex-col items-center justify-center p-1.5 rounded-xl transition-all cursor-pointer min-w-[56px] ${
-              activePage === "inventory" ? "text-teal-300 font-black bg-teal-500/20 border border-teal-400/40 shadow-sm" : "text-neutral-300 hover:text-white"
-            }`}
-          >
-            <Boxes size={18} />
-            <span className="text-[9.5px] font-bold mt-0.5">{t.inventory}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActivePage("reports")}
-            className={`flex flex-col items-center justify-center p-1.5 rounded-xl transition-all cursor-pointer min-w-[56px] ${
-              activePage === "reports" ? "text-teal-300 font-black bg-teal-500/20 border border-teal-400/40 shadow-sm" : "text-neutral-300 hover:text-white"
-            }`}
-          >
-            <TrendingUp size={18} />
-            <span className="text-[9.5px] font-bold mt-0.5">{t.reports}</span>
-          </button>
-
-          {/* MAIN TOOLS TRIGGER BUTTON */}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            className="flex flex-col items-center justify-center p-1.5 rounded-xl bg-gradient-to-r from-red-600 via-teal-600 to-emerald-600 text-white font-black shadow-lg border border-teal-300/40 cursor-pointer min-w-[62px] active:scale-95 transition-all"
-            title={currentLang === "ar" ? "كل الأدوات والأقسام" : "All Tools & Sections"}
-          >
-            <Menu size={18} strokeWidth={2.5} />
-            <span className="text-[9.5px] font-black mt-0.5">{currentLang === "ar" ? "الأدوات ⚡" : "Tools ⚡"}</span>
-          </button>
-        </div>
+        {/* MOBILE BOTTOM NAVIGATION: five things only, taken from this business's own hubs */}
+        {(() => {
+          const hubsList = isSuperAdmin ? allHubsCombined() : hubsFor(settings.storeType);
+          const core = ["dashboard", "sales", "customers", "finance", "hr", "reports", "system", "stock", "purchases"];
+          const special = hubsList.find((h) => !core.includes(h.key)) || hubsList.find((h) => h.key === "stock");
+          const pick = [hubsList.find((h) => h.key === "dashboard"), hubsList.find((h) => h.key === "sales"), special, hubsList.find((h) => h.key === "reports")].filter(Boolean) as typeof hubsList;
+          const iconFor = (k: string) => (k === "dashboard" ? LayoutDashboard : k === "sales" ? ShoppingCart : k === "reports" ? TrendingUp : k === "legal" ? Gavel : k === "factory" ? Factory : k === "accounting" ? BookOpen : Boxes);
+          return (
+            <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200 px-1 pt-1 pb-[max(6px,env(safe-area-inset-bottom,0px))] flex items-stretch justify-around shadow-[0_-4px_20px_rgba(15,23,42,0.06)] select-none" dir={currentLang === "ar" ? "rtl" : "ltr"}>
+              {pick.map((h) => {
+                const pages = h.pages.filter((k) => canAccess(allowedPages, k) && (k !== "scale" || products.some((p) => p.isWeighted)));
+                if (pages.length === 0) return null;
+                const on = h.pages.includes(activePage);
+                const Ic = iconFor(h.key);
+                return (
+                  <button key={h.key} type="button" onClick={() => handleNavigateSafely(pages.includes(activePage) ? activePage : pages[0])} className="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer">
+                    <span className={`w-12 h-7 rounded-full flex items-center justify-center transition-colors ${on ? "bg-teal-100 text-teal-700" : "text-slate-500"}`}><Ic size={19} strokeWidth={on ? 2.4 : 2} /></span>
+                    <span className={`text-[10px] leading-none ${on ? "font-black text-teal-700" : "font-bold text-slate-500"}`}>{currentLang === "ar" ? h.ar : h.en}</span>
+                  </button>
+                );
+              })}
+              <button type="button" onClick={() => setMobileMenuOpen(true)} className="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer" title={currentLang === "ar" ? "كل الأقسام" : "All sections"}>
+                <span className="w-12 h-7 rounded-full flex items-center justify-center text-slate-500"><Menu size={19} /></span>
+                <span className="text-[10px] leading-none font-bold text-slate-500">{currentLang === "ar" ? "المزيد" : "More"}</span>
+              </button>
+            </nav>
+          );
+        })()}
 
       </div>
 
       {/* CORE MODALS OVERLAYS */}
-      <AdminPanelModal 
+      <AdminPanelModal
         isOpen={isAdminOpen}
         onClose={() => setIsAdminOpen(false)}
         accounts={accounts}
@@ -4233,6 +4672,7 @@ export default function App() {
         onUpdateAccounts={handleUpdateAccounts}
         currentLang={currentLang}
         currency={settings.currency}
+        isSuperAdmin={isSuperAdmin}
       />
 
       <ReceiptModal 
@@ -4268,21 +4708,21 @@ export default function App() {
         <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
           {/* Glass backdrop */}
           <div 
-            className="absolute inset-0 bg-neutral-950/80 backdrop-blur-sm"
+            className="absolute inset-0 bg-white backdrop-blur-sm"
             onClick={() => setConfirmModal(null)}
           />
           {/* Dialog Container */}
-          <div className="bg-[#0b0f19] border-2 border-neutral-850 max-w-sm w-full rounded-2xl p-6 relative z-10 shadow-2xl animate-scale-up text-right">
-            <h3 className="text-base font-black text-white mb-2 pb-2 border-b border-neutral-900">
+          <div className="bg-[#0b0f19] border-2 border-slate-500 max-w-sm w-full rounded-2xl p-6 relative z-10 shadow-2xl animate-scale-up text-right">
+            <h3 className="text-base font-black text-slate-800 mb-2 pb-2 border-b border-neutral-900">
               {confirmModal.title}
             </h3>
-            <p className="text-xs text-neutral-400 font-bold leading-relaxed mb-6">
+            <p className="text-xs text-slate-600 font-bold leading-relaxed mb-6">
               {confirmModal.message}
             </p>
             <div className="flex justify-start gap-2.5">
               <button
                 onClick={() => setConfirmModal(null)}
-                className="px-4 py-2 bg-neutral-900 hover:bg-neutral-850 text-neutral-400 font-extrabold rounded-xl text-xs transition-all cursor-pointer border border-neutral-800"
+                className="px-4 py-2 bg-slate-50 hover:bg-slate-500 text-slate-600 font-extrabold rounded-xl text-xs transition-all cursor-pointer border border-slate-200"
               >
                 {confirmModal.cancelText || "إلغاء"}
               </button>
@@ -4308,7 +4748,7 @@ export default function App() {
       {showWipeDbModal && (
         <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
           <div 
-            className="absolute inset-0 bg-neutral-950/90 backdrop-blur-md"
+            className="absolute inset-0 bg-white backdrop-blur-md"
             onClick={() => setShowWipeDbModal(false)}
           />
           <div className="bg-[#0d070a] border-2 border-red-900/35 max-w-md w-full rounded-2xl p-6 relative z-10 shadow-3xl text-right">
@@ -4321,16 +4761,16 @@ export default function App() {
                   ⚠️ إجراء مصيري: مسح وتطهير النظام بالكامل!
                 </h3>
                 <p className="text-[10px] text-red-505/60 mt-0.5 font-bold">
-                  تأكيد الحذف النهائي لقاعدة البيانات المحلية بـ برق كاشير
+                  تأكيد الحذف النهائي لقاعدة البيانات المحلية بـ رواج
                 </p>
               </div>
             </div>
 
-            <div className="space-y-3 mb-5 text-xs text-neutral-300 leading-relaxed font-bold">
+            <div className="space-y-3 mb-5 text-xs text-slate-600 leading-relaxed font-bold">
               <p className="text-red-300 bg-red-950/20 border border-red-900/30 p-3 rounded-xl block text-[11px] font-black">
                 ⚠️ تنبيه أمني شديد: إذا قمت بالمسح وأنت تعمل بلا اتصال بالإنترنت (Offline)، فستفقد بالكامل كافة الفواتير وحركات المبيعات والديون الجديدة التي لم تُرحل إلى خوادم Supabase!
               </p>
-              <p className="text-neutral-450 block text-[10px]">
+              <p className="text-slate-500 block text-[10px]">
                 تضمن هذه الآلية عدم تدمير البيانات بالخطأ من الموظفين أثناء نوبات العمل.
               </p>
             </div>
@@ -4338,7 +4778,7 @@ export default function App() {
             <div className="flex justify-start gap-3 pt-2">
               <button
                 onClick={() => setShowWipeDbModal(false)}
-                className="px-5 py-2.5 bg-neutral-900 hover:bg-[#1f171c] text-neutral-405 font-extrabold rounded-xl text-xs transition-all cursor-pointer border border-neutral-800"
+                className="px-5 py-2.5 bg-slate-50 hover:bg-[#1f171c] text-slate-600 font-extrabold rounded-xl text-xs transition-all cursor-pointer border border-slate-200"
               >
                 تراجع وإلغاء
               </button>
@@ -4380,8 +4820,20 @@ export default function App() {
         onClose={() => setForcePrivacyModal(false)} 
       />
 
+      {/* Daily subscribe/renew reminder (dismissible, with a limited-time discount) */}
+      {showSubReminder && !isTrialExpired && (
+        <SubscriptionReminderModal
+          currentLang={currentLang}
+          isSubscribed={isStoreSubscribed}
+          trialDaysLeft={getTrialDaysRemaining()}
+          daysUntilExpiry={getSubscriptionDaysUntilExpiry()}
+          onSubscribeNow={() => { setShowSubReminder(false); setActivePage("pricing_plans"); }}
+          onClose={() => setShowSubReminder(false)}
+        />
+      )}
+
       {/* Trial Expired Lock Modal (After 30 Days) */}
-      {activeAccount && !activeAccount.isSubscribed && getTrialDaysRemaining() <= 0 && activePage !== "pricing_plans" && (
+      {!isSuperAdmin && !isStoreLifetime && !isStoreSubscribed && activeAccount && !activeAccount.isSubscribed && getTrialDaysRemaining() <= 0 && activePage !== "pricing_plans" && (
         <div className="fixed inset-0 z-[99990] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 select-none" dir={currentLang === "ar" ? "rtl" : "ltr"}>
           <div className="bg-white border-2 border-amber-500 rounded-3xl max-w-lg w-full p-6 text-slate-800 shadow-2xl space-y-4 animate-scale-up text-center relative overflow-hidden">
             <div className="w-16 h-16 rounded-3xl bg-gradient-to-tr from-amber-500 to-amber-400 text-white flex items-center justify-center text-3xl mx-auto shadow-lg shadow-amber-500/30">
@@ -4394,8 +4846,8 @@ export default function App() {
               </h3>
               <p className="text-xs text-slate-600 font-bold leading-relaxed max-w-md mx-auto">
                 {currentLang === "ar" 
-                  ? "شكراً لاستخدامك برق كاشير! لمتابعة استخدام البرنامج وفتح المبيعات، يرجى تفعيل الاشتراك أو التواصل معنا فوراً عبر الواتساب لتزويدك بكود التفعيل."
-                  : "Thank you for using Barq Cashier! To continue issuing invoices and managing your store, please subscribe or contact us on WhatsApp to get your instant activation key."}
+                  ? "شكراً لاستخدامك رواج! لمتابعة استخدام البرنامج وفتح المبيعات، يرجى تفعيل الاشتراك أو التواصل معنا فوراً عبر الواتساب لتزويدك بكود التفعيل."
+                  : "Thank you for using Rawaj! To continue issuing invoices and managing your store, please subscribe or contact us on WhatsApp to get your instant activation key."}
               </p>
             </div>
 
@@ -4494,6 +4946,18 @@ export default function App() {
         onUpdateSettings={(newS) => setSettings(newS)}
       />
 
+      <AccessModal
+        open={isAccessOpen}
+        onClose={() => setIsAccessOpen(false)}
+        employees={employees}
+        activeEmpId={activeEmpId}
+        ownerPinHash={settings.ownerPinHash}
+        lang={currentLang}
+        onSwitch={(id) => { setActiveEmpId(id); logAudit("تبديل مستخدم", id === null ? "المالك" : employees.find((e) => e.id === id)?.name || String(id)); }}
+        onSaveEmployees={(list) => setEmployees(list)}
+        onSetOwnerPin={(h) => setSettings({ ...settings, ownerPinHash: h })}
+      />
+
       {/* Comprehensive Store Backup, Restore & Code Migration Modal */}
       <BackupModal
         isOpen={isBackupModalOpen}
@@ -4513,6 +4977,8 @@ export default function App() {
         settings={settings}
         customNavLabels={customNavLabels}
         selectedStickers={selectedStickers}
+        offers={offers}
+        customers={customers}
         currentLang={currentLang}
         onRestoreBackup={handleRestoreBackup}
       />
