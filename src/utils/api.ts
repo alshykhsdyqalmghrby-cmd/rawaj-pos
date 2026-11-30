@@ -18,25 +18,27 @@ export const isHybridApp = (): boolean => {
   }
 
   const origin = window.location.origin;
+  const protocol = window.location.protocol;
   const hostname = window.location.hostname;
-  const port = window.location.port;
-  
-  if (origin.startsWith("capacitor://") || origin.startsWith("file://")) {
+
+  if (origin.startsWith("capacitor://") || origin.startsWith("file://") || protocol === "file:") {
     return true;
   }
 
-  // If we are in the official cloud previews, we are NOT a hybrid app
-  if (hostname.includes("europe-west2.run.app") || hostname.includes("google.com")) {
-    return false;
+  // Some older Capacitor/WebView builds serve the app from plain
+  // "http://localhost" with NO port at all (unlike the Vite/Express dev
+  // servers below, which always have one) - that shape still means "native
+  // mobile shell", so keep treating it as hybrid.
+  if (hostname === "localhost" && window.location.port === "") {
+    return true;
   }
-  
-  // If we are developing locally on a PC (e.g. localhost:3000 or localhost:5173), we are NOT a hybrid app
-  if (hostname === "localhost" && (port === "3000" || port === "5173")) {
-    return false;
-  }
-  
-  // In all other cases (e.g. Android APK which is localhost with no port, or capacitor://, or file://), we are hybrid/mobile!
-  return true;
+
+  // Every other ordinary http(s) page - local dev (localhost:3000/5173), an
+  // old cloud preview, or a real domain the app has been deployed to - is a
+  // normal web page, not the native shell: it has its own backend at the
+  // same origin, so it should use relative "/api/..." fetches instead of
+  // being redirected to the hardcoded fallback cloud backends below.
+  return false;
 };
 
 export const getBaseApiUrl = (): string => {

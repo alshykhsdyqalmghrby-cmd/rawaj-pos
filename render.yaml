@@ -1,0 +1,72 @@
+# Render.com Blueprint for رواج (Rawaj POS).
+#
+# This deploys the SAME Express server (server.ts -> dist/server.cjs) used by
+# the Windows/Electron build and the Android/iOS apps, as a normal always-on
+# web service - serving both the built frontend (dist/) and the /api/* routes
+# from one origin, with a persistent disk for the JSON data files
+# (db_accounts.json etc.) so data survives restarts and redeploys.
+#
+# How to use this file: push the project to a GitHub repo, then in the Render
+# dashboard choose "New +" -> "Blueprint" and point it at that repo. Render
+# reads this file automatically. Any field below marked "sync: false" is a
+# secret Render will ask you to type in during setup - it is deliberately NOT
+# written into this file, since this file is committed to git.
+services:
+  - type: web
+    name: rawaj-pos
+    runtime: node
+    plan: starter
+    region: frankfurt
+    buildCommand: npm install && npm run build
+    startCommand: npm run start
+    autoDeploy: true
+    disk:
+      name: rawaj-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # All the JSON "database" files live on the persistent disk above, not
+      # in the app's own code folder (which gets replaced on every deploy).
+      - key: DATA_DIR
+        value: /var/data
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_TOKEN
+        generateValue: true
+      # Manager/admin login - keep SUPER_ADMIN_CODE secret; change it from
+      # inside the app's own Admin Panel after your first login anyway.
+      - key: SUPER_ADMIN_PHONE
+        value: "01003444138"
+      - key: SUPER_ADMIN_CODE
+        sync: false
+      # Email (SMTP) - used for new-device login verification codes.
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      # Stripe (subscription payments) - leave blank/sync:false if not using
+      # real payments yet; the app still works without them.
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      # SMS OTP gateway (optional) - leave blank to keep on-screen simulated codes.
+      - key: TAQNYAT_API_KEY
+        sync: false
+      - key: TAQNYAT_SENDER
+        sync: false
+      # ALLOWED_ORIGINS is left unset on purpose: with no value, the server
+      # allows every origin (needed since the Android/iOS/desktop apps each
+      # call in from a different origin - capacitor://, file://, localhost -
+      # and login already uses a bearer token, not cookies, so this does not
+      # expose anything session-based to other sites).

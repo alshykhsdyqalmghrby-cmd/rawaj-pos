@@ -10,6 +10,7 @@ interface Props {
   data: BizData; onChange: (d: BizData) => void; currency: string; lang: string;
   columns: string[]; logoUrl?: string; officeName: string;
   officePhone?: string; officeEmail?: string; officeAddress?: string; officeVatNumber?: string;
+  taxRate?: number;
 }
 const fmt = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const STATUS: Record<QuoteStatus, { ar: string; cls: string }> = {
@@ -23,29 +24,37 @@ const lbl = "block text-[11px] font-black text-slate-500 mb-1";
 const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const today = () => iso(new Date());
 const newItem = (cols: string[]): QuoteItem => ({ id: Date.now() + Math.random(), cells: Object.fromEntries(cols.map((c) => [c, ""])), qty: 1, price: 0 });
-const quoteTotal = (q: Quote) => Math.max(0, q.items.reduce((a, it) => a + it.qty * it.price, 0) - (q.discount || 0));
+// Quote total including VAT - matches the printed/PDF "عرض الاسعار" totals
+// block exactly: subtotal minus any discount, then the office's VAT rate
+// (15% by default) applied on top, so the figure shown in the list, the
+// WhatsApp message and the converted project's budget all match what the
+// client actually owes on the printed quote.
+const quoteNet = (q: Quote) => Math.max(0, q.items.reduce((a, it) => a + it.qty * it.price, 0) - (q.discount || 0));
+const quoteTotal = (q: Quote, rate = 15) => quoteNet(q) * (1 + rate / 100);
 const waPhone = (p?: string) => (p || "").replace(/[^\d]/g, "").replace(/^0/, "966");
 
-// CSS for the rich boxed quote layout (header bar, info boxes, totals, footer
-// bar). Kept separate from printEngine's shared docStylesFor()/.doc-hd rules
-// so it doesn't affect any other document (invoices, statements) that also
-// uses those shared classes - only QuotesView opts into this layout.
+// CSS for the plain "عرض اسعار" layout - a company letterhead (logo + name +
+// tax number/address) followed by the quote meta line, a bordered item
+// table, and a totals block (subtotal / VAT / grand total). Modeled directly
+// on the classic tax-estimate template (wkhtmltopdf-style A4 estimate) so a
+// printed/PDF quote looks the same as that reference document, field for
+// field - no extra "about us / scope of work" boxes. Kept separate from
+// printEngine's shared docStylesFor()/.doc-hd rules so it doesn't affect any
+// other document (invoices, statements) that also uses those shared classes
+// - only QuotesView opts into this layout.
 function quoteExtraStyles(template: DocTemplate): string {
   return `
-  .qd-header{display:flex;align-items:center;gap:16px;background:${template.accent};color:${template.headerText};padding:18px 22px;border-radius:12px 12px 0 0;}
-  .qd-logo-wrap{background:#fff;border-radius:10px;padding:6px;width:56px;height:56px;min-width:56px;display:flex;align-items:center;justify-content:center;}
+  .qd-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding-bottom:14px;}
+  .qd-header-text{text-align:right;}
+  .qd-header h1{margin:0;font-size:22px;font-weight:900;color:${template.accent};}
+  .qd-header-sub{font-size:13px;margin-top:4px;font-weight:800;color:#1e293b;}
+  .qd-logo-wrap{width:72px;height:72px;min-width:72px;display:flex;align-items:center;justify-content:center;}
   .qd-logo-wrap img{max-width:100%;max-height:100%;object-fit:contain;}
-  .qd-header h1{margin:0;font-size:23px;font-weight:900;}
-  .qd-header-sub{font-size:12px;margin-top:5px;opacity:.92;font-weight:700;}
-  .qd-row2{display:flex;gap:14px;margin-top:14px;}
-  .qd-row2.qd-row2-top{margin-top:18px;}
-  .qd-row2>.qd-box{flex:1;min-width:0;}
-  .qd-box{border:1.5px solid ${template.border}40;border-radius:10px;padding:12px 14px;background:#fff;}
-  .qd-box-full{margin-top:14px;}
-  .qd-box-label{display:inline-block;background:${template.accent};color:${template.headerText};font-size:11px;font-weight:900;padding:3px 11px;border-radius:7px;margin-bottom:9px;}
-  .qd-kv{font-size:12px;margin:3px 0;font-weight:700;color:#334155;}
-  .qd-text{font-size:12px;line-height:1.75;color:#334155;font-weight:700;}
-  .qd-footer{display:flex;flex-wrap:wrap;gap:18px;justify-content:center;background:${template.accent};color:${template.headerText};padding:10px 16px;border-radius:0 0 12px 12px;margin-top:16px;font-size:11px;font-weight:700;}
+  .qd-rule{height:4px;border-radius:2px;background:${template.accent};margin:4px 0 16px;}
+  .qd-meta{display:flex;justify-content:space-between;gap:18px;margin-bottom:16px;font-size:12.5px;font-weight:700;color:#334155;}
+  .qd-meta>div{flex:1;min-width:0;text-align:right;}
+  .qd-kv{margin:3px 0;}
+  .qd-kv b{color:#1e293b;}
 `;
 }
 
@@ -63,7 +72,7 @@ const emptyForm = (cols: string[]) => ({
   aboutUs: DEFAULT_ABOUT_US, scopeOfWork: DEFAULT_SCOPE, duration: DEFAULT_DURATION, paymentTerms: DEFAULT_PAYMENT_TERMS, validityDays: DEFAULT_VALIDITY_DAYS
 });
 
-export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, columns, logoUrl, officeName, officePhone, officeEmail, officeAddress, officeVatNumber }) => {
+export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, columns, logoUrl, officeName, officePhone, officeEmail, officeAddress, officeVatNumber, taxRate }) => {
   const ar = lang === "ar";
   const cols = columns.length ? columns : ["البيان"];
   const [q, setQ] = useState("");
@@ -73,7 +82,7 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
   const [err, setErr] = useState("");
 
   const quotes = useMemo(() => data.quotes.filter((x) => (st === "all" || x.status === st) && (!q || (x.client + x.no + (x.project || "")).includes(q))).sort((a, b) => b.id - a.id), [data.quotes, q, st]);
-  const totalAccepted = data.quotes.filter((x) => x.status === "accepted").reduce((a, x) => a + quoteTotal(x), 0);
+  const totalAccepted = data.quotes.filter((x) => x.status === "accepted").reduce((a, x) => a + quoteTotal(x, taxRate), 0);
 
   const patch = (id: number, p: Partial<Quote>) => onChange({ ...data, quotes: data.quotes.map((x) => (x.id === id ? { ...x, ...p } : x)) });
   const del = (id: number) => { if (openId === id) setOpenId(null); onChange({ ...data, quotes: data.quotes.filter((x) => x.id !== id) }); };
@@ -107,55 +116,59 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
   const template = getDocTemplate(templateKey);
   const [templatesOpen, setTemplatesOpen] = useState(false);
 
-  // Rich, boxed "professional" quote layout (header bar + بيانات العميل / نبذة
-  // عنا / نطاق العمل / مدة التنفيذ / صلاحية العرض / شروط الدفع / ملاحظات boxes),
-  // modeled on the printed quote template used by engineering & contracting
-  // offices. The accent color comes from the same template picker above it
-  // (teal/navy/burgundy/charcoal/gold), so the design is fixed but the color
-  // is not.
+  // Plain "عرض اسعار" (tax estimate) layout matching the classic A4 estimate
+  // template field-for-field: letterhead (logo + title + company name),
+  // company tax number/address on one side and quote-to/number/date on the
+  // other, a bordered item table, then subtotal / VAT (15%, or the office's
+  // configured rate) / grand total - exactly like the reference document,
+  // no extra "about us / scope of work" sections. The accent color still
+  // comes from the template picker above it (teal/navy/burgundy/charcoal/
+  // gold), so the design is fixed but the color is not.
   const quoteDocHtml = (x: Quote) => {
     const itemCols: string[] = Array.from(new Set(x.items.flatMap((it: QuoteItem) => Object.keys(it.cells))));
-    const columns = [...itemCols.map((c) => ({ label: c, flex: 2 })), { label: ar ? "الكمية" : "Qty", flex: 1, numeric: true }, { label: ar ? "سعر الوحدة" : "Unit price", flex: 1.3, numeric: true }, { label: ar ? "الإجمالي" : "Total", flex: 1.3, numeric: true }];
+    const columns = [...itemCols.map((c) => ({ label: c, flex: 2 })), { label: ar ? "الكمية" : "Qty", flex: 1, numeric: true }, { label: ar ? "سعر الوحدة" : "Unit price", flex: 1.3, numeric: true }, { label: ar ? "المجموع" : "Total", flex: 1.3, numeric: true }];
     const rows = x.items.map((it) => [...itemCols.map((c) => it.cells[c] || ""), String(it.qty), fmt(it.price), fmt(it.qty * it.price)]);
     const labelFlex = columns.slice(0, -1).reduce((a, c) => a + (c.flex ?? 1), 0);
+    const lastFlex = columns[columns.length - 1].flex;
     const subtotal = x.items.reduce((a, it) => a + it.qty * it.price, 0);
-    const total = quoteTotal(x);
+    const netAfterDiscount = Math.max(0, subtotal - (x.discount || 0));
+    const rate = taxRate ?? 15;
+    const vatAmount = (netAfterDiscount * rate) / 100;
+    const grandTotal = netAfterDiscount + vatAmount;
+
     const footerRows = [
-      ...(x.discount ? [
-        [{ text: "الإجمالي الفرعي", flex: labelFlex }, { text: `${fmt(subtotal)} ${currency}`, flex: columns[columns.length - 1].flex }],
-        [{ text: "الخصم", flex: labelFlex }, { text: `${fmt(x.discount)} ${currency}`, flex: columns[columns.length - 1].flex }]
-      ] : []),
-      [{ text: "الإجمالي النهائي", flex: labelFlex, grand: true }, { text: `${fmt(total)} ${currency}`, flex: columns[columns.length - 1].flex, grand: true }]
+      [{ text: "المجموع", flex: labelFlex }, { text: `${fmt(subtotal)} ${currency}`, flex: lastFlex }],
+      ...(x.discount ? [[{ text: "الخصم", flex: labelFlex }, { text: `${fmt(x.discount)} ${currency}`, flex: lastFlex }]] : []),
+      [{ text: `القيمة المضافة (${rate}%)`, flex: labelFlex }, { text: `${fmt(vatAmount)} ${currency}`, flex: lastFlex }],
+      [{ text: "الإجمالي", flex: labelFlex, grand: true }, { text: `${fmt(grandTotal)} ${currency}`, flex: lastFlex, grand: true }]
     ];
     const table = renderDocTable(columns, rows, footerRows, template);
 
-    const box = (label: string, inner: string, extraClass = "") => `<div class="qd-box ${extraClass}"><div class="qd-box-label">${label}</div>${inner}</div>`;
     const kv = (label: string, value?: string) => value ? `<div class="qd-kv"><b>${label}:</b> ${value}</div>` : "";
 
-    const clientBox = box("بيانات العميل", [
-      kv("اسم العميل", x.client),
-      kv("رقم الهاتف", x.clientPhone),
-      kv("البريد الإلكتروني", x.clientEmail),
-      kv("رقم عرض السعر", x.no)
-    ].join(""));
-    const aboutBox = box("نبذة عنا", `<div class="qd-text">${x.aboutUs || DEFAULT_ABOUT_US}</div>`);
-    const scopeBox = x.scopeOfWork ? box("نطاق العمل", `<div class="qd-text">${x.scopeOfWork}${x.project ? `<br><b>المشروع:</b> ${x.project}${x.location ? " — " + x.location : ""}` : ""}</div>`, "qd-box-full") : "";
-    const durationBox = box("مدة التنفيذ", `<div class="qd-text">${x.duration || DEFAULT_DURATION}</div>`);
-    const validityBox = box("صلاحية العرض", `<div class="qd-text">صالح لمدة ${x.validityDays || 30} يومًا من تاريخ الإصدار (${x.date})</div>`);
-    const paymentBox = box("شروط الدفع", `<div class="qd-text">${x.paymentTerms || DEFAULT_PAYMENT_TERMS}</div>`);
-    const notesBox = box("ملاحظات", `<div class="qd-text">${x.notes || "لأي استفسار، يسعدنا خدمتكم"}</div>`);
+    const header = `<div class="qd-header">
+      <div class="qd-header-text"><h1>عرض الاسعار</h1>${officeName ? `<div class="qd-header-sub">${officeName}</div>` : ""}</div>
+      ${logoUrl ? `<div class="qd-logo-wrap"><img src="${logoUrl}"></div>` : ""}
+    </div>
+    <div class="qd-rule"></div>`;
 
-    const header = `<div class="qd-header">${logoUrl ? `<div class="qd-logo-wrap"><img src="${logoUrl}"></div>` : ""}<div class="qd-header-text"><h1>عرض سعر</h1><div class="qd-header-sub">رقم العرض: ${x.no} &nbsp;&nbsp;&nbsp; التاريخ: ${x.date}</div></div></div>`;
-    const contactParts = [officePhone ? `هاتف: ${officePhone}` : "", officeEmail ? `بريد: ${officeEmail}` : "", officeAddress ? `العنوان: ${officeAddress}` : "", officeVatNumber ? `الرقم الضريبي: ${officeVatNumber}` : ""].filter(Boolean);
-    const footerBar = contactParts.length ? `<div class="qd-footer">${contactParts.map((p) => `<span>${p}</span>`).join("")}</div>` : "";
+    const companyInfo = [
+      kv("الرقم الضريبي", officeVatNumber),
+      kv("العنوان", officeAddress)
+    ].join("");
+    const quoteInfo = [
+      kv("عرض سعر الى", [x.client, x.location].filter(Boolean).join(" — ")),
+      kv("رقم عرض الاسعار", x.no),
+      kv("تاريخ عرض الاسعار", x.date)
+    ].join("");
+    const meta = `<div class="qd-meta"><div>${companyInfo}</div><div>${quoteInfo}</div></div>`;
+
+    const notes = x.notes ? `<div class="doc-notes"><b>${ar ? "ملاحظات" : "Notes"}:</b> ${x.notes}</div>` : "";
 
     const body = `${header}
-      <div class="qd-row2">${clientBox}${aboutBox}</div>
-      ${scopeBox}
+      ${meta}
       ${table}
-      <div class="qd-row2 qd-row2-top">${durationBox}${validityBox}</div>
-      <div class="qd-row2">${paymentBox}${notesBox}</div>
-      ${footerBar}
+      ${notes}
       ${brandFooterHtml(ar)}`;
     const styles = docStylesFor(template) + quoteExtraStyles(template);
     return { body, styles };
@@ -176,7 +189,7 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
   };
 
   const sendWhatsapp = async (x: Quote) => {
-    const total = quoteTotal(x);
+    const total = quoteTotal(x, taxRate);
     const msg = `السيد/ة ${x.client}، عرض السعر رقم ${x.no}${x.project ? ` لمشروع «${x.project}»` : ""} جاهز بإجمالي ${fmt(total)} ${currency}.\n${officeName}\n(مرفق لكم ملف العرض PDF)`;
     const phone = waPhone(x.clientPhone);
     await downloadQuotePdf(x);
@@ -191,7 +204,7 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
   // flow used for retail quotes elsewhere in the app.
   const convertToProject = (x: Quote) => {
     if (x.convertedProjectId) return;
-    const total = quoteTotal(x);
+    const total = quoteTotal(x, taxRate);
     const newProject: Project = {
       id: Date.now(),
       no: `P-${(data.projects.length + 1).toString().padStart(4, "0")}`,
@@ -266,7 +279,7 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
       <div className="space-y-2.5">
         {quotes.length === 0 && <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-10 text-center text-xs font-bold text-slate-400">{ar ? "لا توجد عروض أسعار بعد." : "No quotes yet."}</div>}
         {quotes.map((x) => {
-          const open = openId === x.id; const total = quoteTotal(x); const itemCols: string[] = Array.from(new Set(x.items.flatMap((it: QuoteItem) => Object.keys(it.cells))));
+          const open = openId === x.id; const total = quoteTotal(x, taxRate); const itemCols: string[] = Array.from(new Set(x.items.flatMap((it: QuoteItem) => Object.keys(it.cells))));
           return (
             <div key={x.id} className={`bg-white border rounded-2xl ${open ? "border-teal-300" : "border-slate-200"}`}>
               <div className="p-4 flex flex-wrap items-center gap-3 cursor-pointer" onClick={() => setOpenId(open ? null : x.id)}>

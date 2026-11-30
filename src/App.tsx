@@ -3428,7 +3428,7 @@ export default function App() {
           )}
 
           {activePage === "quotes" && (
-            <QuotesView data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} columns={settings.quoteColumns && settings.quoteColumns.length ? settings.quoteColumns : ["البيان", "الطول (م)", "العرض (م)", "ملاحظات"]} logoUrl={settings.logoUrl} officeName={settings.storeName || ""} officePhone={activeAccount?.phone} officeEmail={activeAccount?.email} officeAddress={settings.address} officeVatNumber={settings.vatNum} />
+            <QuotesView data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} columns={settings.quoteColumns && settings.quoteColumns.length ? settings.quoteColumns : ["البيان", "الطول (م)", "العرض (م)", "ملاحظات"]} logoUrl={settings.logoUrl} officeName={settings.storeName || ""} officePhone={activeAccount?.phone} officeEmail={activeAccount?.email} officeAddress={settings.address} officeVatNumber={settings.vatNum} taxRate={settings.taxRate} />
           )}
           {(activePage === "recipes" || activePage === "production") && (
             <FactoryView page={activePage as any} data={biz} onChange={setBiz} products={products} onProducts={setProducts} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} />

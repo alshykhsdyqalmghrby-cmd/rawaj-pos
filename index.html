@@ -10,6 +10,13 @@
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#0da19c" />
     <meta name="description" content="نظام نقاط البيع والكاشير المكتبي السريع لنظام Windows - رواج" />
+    <!-- iOS Safari ignores manifest.json's "display": "standalone" - these are
+         the tags it actually reads so "Add to Home Screen" opens full-screen
+         like a real app instead of inside Safari's browser chrome. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="رواج" />
+    <meta name="mobile-web-app-capable" content="yes" />
   </head>
   <body class="notranslate" translate="no">
     <div id="root"></div>

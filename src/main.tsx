@@ -18,3 +18,15 @@ initStorage()
       </StrictMode>,
     );
   });
+
+// Register the app-shell service worker when running as a real hosted web
+// page (http/https) - this is what lets Chrome/Edge on Android offer a real
+// "Install app" prompt and keeps the UI loading instantly offline. Skipped
+// inside the Electron desktop build and the Capacitor native shell (neither
+// needs it - Electron already has the files locally, and Capacitor serves
+// from capacitor:///file://, where "install" has no meaning).
+if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('SW registration failed:', e));
+  });
+}
