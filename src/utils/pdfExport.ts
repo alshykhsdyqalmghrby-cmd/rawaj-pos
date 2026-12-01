@@ -27,8 +27,16 @@ async function renderHtmlToPdfBlob(bodyHtml: string, options: { isRtl?: boolean;
   frame.style.position = "fixed";
   frame.style.left = "0";
   frame.style.top = "0";
-  frame.style.width = "820px";
-  frame.style.height = "1131px"; // ~A4 ratio at the render width
+  // Content width matches the PRINT page exactly: A4 (210mm) minus the same
+  // 14mm margin used by printHtmlDocument's `@page { margin: 14mm }`, at
+  // 96dpi => ~688px. Rendering at that width (with html2pdf's own 14mm page
+  // margin below) means every flex column gets the same proportions here as
+  // it does in the real print output, instead of two different layouts that
+  // drift apart on long text/columns.
+  const PAGE_MARGIN_MM = 14;
+  const CONTENT_WIDTH_PX = 688;
+  frame.style.width = `${CONTENT_WIDTH_PX}px`;
+  frame.style.height = "973px"; // ~A4 ratio at the render width
   frame.style.border = "none";
   frame.style.opacity = "0";
   frame.style.pointerEvents = "none";
@@ -46,9 +54,9 @@ async function renderHtmlToPdfBlob(bodyHtml: string, options: { isRtl?: boolean;
 <meta charset="utf-8" />
 <style>
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: #ffffff; width: 780px; }
+  html, body { margin: 0; padding: 0; background: #ffffff; width: ${CONTENT_WIDTH_PX}px; direction: ${isRtl ? "rtl" : "ltr"}; }
   body, div, p, span, table, td, th, h1, h2, h3 { font-family: Tahoma, Arial, sans-serif; color: #1e293b; }
-  #pdf-root { padding: 20px; background: #ffffff; }
+  #pdf-root { padding: 0; background: #ffffff; }
   ${extraStyles}
 </style>
 </head>
@@ -66,9 +74,9 @@ async function renderHtmlToPdfBlob(bodyHtml: string, options: { isRtl?: boolean;
 
     const blob: Blob = await html2pdf()
       .set({
-        margin: 10,
+        margin: PAGE_MARGIN_MM,
         image: { type: "jpeg", quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", windowWidth: CONTENT_WIDTH_PX },
         jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }
       })
       .from(root)

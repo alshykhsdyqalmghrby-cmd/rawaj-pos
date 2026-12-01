@@ -3640,13 +3640,25 @@ export default function App() {
                 <div><h4 className="text-sm font-black text-slate-800">{currentLang === "ar" ? "نوع النشاط" : "Business type"}</h4><p className="text-[11px] text-slate-500 mt-0.5">{currentLang === "ar" ? (settings.activityLocked ? "اختيار النشاط نهائي ولا يمكن تغييره من هنا، حتى تبقى الأدوات والبيانات مرتبطة بنوع نشاطك." : "اختر نشاطك بعناية — هذا الاختيار نهائي ولن تقدر تغييره بعد الحفظ.") : "Pick your business carefully — this choice is final."}</p></div>
                 {settings.activityLocked ? (
                   (() => { const cur = activityOf(settings.storeType); return (
-                    <div className="flex items-center gap-3 rounded-2xl border-2 border-teal-600 bg-teal-50 p-3.5">
-                      <span className="text-2xl">{cur.emoji}</span>
-                      <div className="flex-1">
-                        <div className="font-black text-sm text-slate-800">{currentLang === "ar" ? cur.ar : cur.en}</div>
-                        <div className="text-[11px] text-slate-500 font-bold mt-0.5">{cur.descAr}</div>
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-3 rounded-2xl border-2 border-teal-600 bg-teal-50 p-3.5">
+                        <span className="text-2xl">{cur.emoji}</span>
+                        <div className="flex-1">
+                          <div className="font-black text-sm text-slate-800">{settings.businessSpecialty?.trim() || (currentLang === "ar" ? cur.ar : cur.en)}</div>
+                          <div className="text-[11px] text-slate-500 font-bold mt-0.5">{cur.descAr}</div>
+                        </div>
+                        <span className="text-[11px] font-black text-teal-700 bg-white border border-teal-200 rounded-lg px-2 py-1 flex items-center gap-1">🔒 {currentLang === "ar" ? "مقفل" : "Locked"}</span>
                       </div>
-                      <span className="text-[11px] font-black text-teal-700 bg-white border border-teal-200 rounded-lg px-2 py-1 flex items-center gap-1">🔒 {currentLang === "ar" ? "مقفل" : "Locked"}</span>
+                      <div>
+                        <label className="block text-[11px] font-black text-slate-500 mb-1">{currentLang === "ar" ? "اسم التخصص اللي يظهر لك (اختياري — مثال: الألمنيوم والشتر)" : "Your own specialty label (optional)"}</label>
+                        <input
+                          value={settings.businessSpecialty || ""}
+                          onChange={(e) => setSettings({ ...settings, businessSpecialty: e.target.value })}
+                          placeholder={currentLang === "ar" ? `مثال: ${cur.ar}` : cur.en}
+                          className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:border-teal-500"
+                        />
+                        <p className="text-[10px] text-slate-400 mt-1">{currentLang === "ar" ? "ده بس اسم يظهر لك هنا في الإعدادات، نوع النشاط الأساسي (اللي بيحدد الأدوات) يفضل كما هو ومقفول." : "This only changes the label shown here — the underlying business type (which controls your tools) stays locked."}</p>
+                      </div>
                     </div>
                   ); })()
                 ) : (

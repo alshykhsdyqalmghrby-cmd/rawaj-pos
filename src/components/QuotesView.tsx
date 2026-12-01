@@ -20,6 +20,24 @@ const STATUS: Record<QuoteStatus, { ar: string; cls: string }> = {
   rejected: { ar: "مرفوض", cls: "bg-rose-50 text-rose-700 border-rose-200" }
 };
 const inp = "w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:border-teal-500";
+
+// Ready-made description paragraphs for aluminum/shutter (شتر) item lines -
+// picking one from the dropdown fills the full professional wording into
+// the cell in one tap, instead of retyping it (or the thickness/motor specs)
+// for every quote. Short option labels stay in the dropdown; the full text
+// is what gets written into the cell.
+const SLAT_TEMPLATES: { label: string; text: string }[] = [
+  { label: "شريحة إسباني 0.8مم", text: "توريد وتركيب شريحة شتر إسباني مفرغة من الداخل (عزل فوم)، سماكة 0.8مم، حسب اللون المعتمد. تلتزم الشركة بأعمال الصيانة المجانية لمدة 12 شهرًا من تاريخ التركيب، وضمان على الشرائح لمدة سنتين ضد الصدأ والتآكل." },
+  { label: "شريحة ألمنيوم 1.0مم", text: "توريد وتركيب شريحة ألمنيوم مفرغة من الداخل، سماكة 1.0مم، معزولة حراريًا وصوتيًا، حسب اللون المعتمد. صيانة مجانية لمدة 12 شهرًا من تاريخ التركيب، وضمان 5 سنوات على الشرائح ضد الصدأ والتآكل." },
+  { label: "شريحة شتر 1.2مم", text: "توريد وتركيب شريحة شتر مفرغة من الداخل بعزل فوم، سماكة 1.2مم، حسب اللون المعتمد. ضمان سنتين على التصنيع، وصيانة مجانية لمدة عام كامل من تاريخ التركيب." },
+  { label: "شريحة وطني 1.5مم", text: "توريد وتركيب شريحة وطني مفرغة من الداخل، سماكة 1.5مم، حسب اللون المعتمد. تقوم الشركة بأعمال الصيانة المجانية لمدة 12 شهرًا من تاريخ التركيب، وضمان على الشرائح لمدة 10 سنوات ضد تغيّر اللون والصدأ." }
+];
+const MOTOR_TEMPLATES: { label: string; text: string }[] = [
+  { label: "محرك سومفي فرنسي", text: "توريد وتركيب محرك سومفي (Somfy) فرنسي الصنع بالريموت كنترول، يعمل بكفاءة عالية تحت الحرارة والأمطار والعوامل الخارجية، قدرة تحميل حتى 75 كيلوجرامًا، وضمان الوكيل المعتمد 5 سنوات." },
+  { label: "محرك إيطالي", text: "توريد وتركيب محرك إيطالي الصنع بالريموت كنترول، يتميز بكفاءة عالية ويعمل تحت أشعة الشمس والأمطار والعوامل الخارجية، مع ضمان على المحرك وصيانة واستبدال مجاني لمدة 5 سنوات." },
+  { label: "محرك اقتصادي", text: "توريد وتركيب محرك بالريموت كنترول، اقتصادي التكلفة ومناسب للاستخدام المنزلي الخفيف، قدرة تحميل حتى 40 كيلوجرامًا، وضمان سنة كاملة من تاريخ التركيب." },
+  { label: "محرك ثقيل التحمل", text: "توريد وتركيب محرك بالريموت كنترول، فئة ثقيلة التحمل حتى 120 كيلوجرامًا، مزوّد بنظام أمان ضد الانحشار، وضمان الوكيل المعتمد 5 سنوات." }
+];
 const lbl = "block text-[11px] font-black text-slate-500 mb-1";
 const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const today = () => iso(new Date());
@@ -387,15 +405,41 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
                 {(colSuggestions[c] || []).map((v) => <option key={v} value={v} />)}
               </datalist>
             ))}
+            <p className="text-[10px] font-bold text-slate-400 -mb-1">{ar ? "👈 اسحب الجدول يمين/يسار لرؤية باقي الخانات (الكمية، السعر)" : "👈 Swipe the table left/right to see the other fields (qty, price)"}</p>
             <div className="overflow-x-auto border border-slate-200 rounded-xl">
-              <table className="w-full text-[11px] border-collapse min-w-[760px]">
+              <table className="w-full text-[11px] border-collapse min-w-[900px]">
                 <thead><tr className="bg-slate-50">{cols.map((c) => <th key={c} className="px-2 py-2 font-black text-slate-600 border-b border-slate-200">{c}</th>)}<th className="px-2 py-2 font-black text-slate-600 border-b border-slate-200">{ar ? "كمية" : "Qty"}</th><th className="px-2 py-2 font-black text-slate-600 border-b border-slate-200">{ar ? "السعر" : "Price"}</th><th className="px-2 py-2 border-b border-slate-200"></th></tr></thead>
                 <tbody>
                   {form.v.items.map((it, i) => (
                     <tr key={it.id}>
-                      {cols.map((c, ci) => <td key={c} className="p-1 border-b border-slate-100"><input list={`qds-${ci}`} className="w-full min-w-[190px] bg-white border border-slate-200 rounded-lg px-2.5 py-2 text-[13px] font-bold" value={it.cells[c] || ""} onChange={(e) => setRow(i, (row) => ({ ...row, cells: { ...row.cells, [c]: e.target.value } }))} /></td>)}
-                      <td className="p-1 border-b border-slate-100"><input type="number" placeholder={ar ? "الكمية" : "Qty"} className="w-16 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={it.qty || ""} onChange={(e) => setRow(i, (row) => ({ ...row, qty: parseFloat(e.target.value) || 0 }))} /></td>
-                      <td className="p-1 border-b border-slate-100"><input type="number" placeholder={ar ? "السعر" : "Price"} className="w-20 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={it.price || ""} onChange={(e) => setRow(i, (row) => ({ ...row, price: parseFloat(e.target.value) || 0 }))} /></td>
+                      {cols.map((c, ci) => {
+                        const isDescCol = /وصف|بيان|شرح|desc/i.test(c);
+                        return (
+                          <td key={c} className="p-1 border-b border-slate-100">
+                            <div className="flex gap-1 items-stretch">
+                              <input list={`qds-${ci}`} className="w-full min-w-[220px] bg-white border border-slate-200 rounded-lg px-3 py-2.5 text-sm font-bold" value={it.cells[c] || ""} onChange={(e) => setRow(i, (row) => ({ ...row, cells: { ...row.cells, [c]: e.target.value } }))} />
+                              {isDescCol && (
+                                <select
+                                  value=""
+                                  onChange={(e) => { const v = e.target.value; if (!v) return; setRow(i, (row) => ({ ...row, cells: { ...row.cells, [c]: v } })); e.target.value = ""; }}
+                                  className="shrink-0 bg-teal-50 border border-teal-200 rounded-lg text-[11px] font-black text-teal-700 px-1.5"
+                                  title={ar ? "قوالب جاهزة" : "Ready-made templates"}
+                                >
+                                  <option value="">📋 {ar ? "قوالب" : "Templates"}</option>
+                                  <optgroup label={ar ? "الشرائح" : "Slats"}>
+                                    {SLAT_TEMPLATES.map((t, ti) => <option key={`s${ti}`} value={t.text}>{t.label}</option>)}
+                                  </optgroup>
+                                  <optgroup label={ar ? "المحركات" : "Motors"}>
+                                    {MOTOR_TEMPLATES.map((t, ti) => <option key={`m${ti}`} value={t.text}>{t.label}</option>)}
+                                  </optgroup>
+                                </select>
+                              )}
+                            </div>
+                          </td>
+                        );
+                      })}
+                      <td className="p-1 border-b border-slate-100"><input type="number" placeholder={ar ? "الكمية" : "Qty"} className="w-full min-w-[100px] bg-white border border-slate-200 rounded-lg px-3 py-2.5 text-sm font-bold" value={it.qty || ""} onChange={(e) => setRow(i, (row) => ({ ...row, qty: parseFloat(e.target.value) || 0 }))} /></td>
+                      <td className="p-1 border-b border-slate-100"><input type="number" placeholder={ar ? "السعر" : "Price"} className="w-full min-w-[110px] bg-white border border-slate-200 rounded-lg px-3 py-2.5 text-sm font-bold" value={it.price || ""} onChange={(e) => setRow(i, (row) => ({ ...row, price: parseFloat(e.target.value) || 0 }))} /></td>
                       <td className="p-1 border-b border-slate-100"><button type="button" onClick={() => delRow(i)} className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 size={13} /></button></td>
                     </tr>
                   ))}

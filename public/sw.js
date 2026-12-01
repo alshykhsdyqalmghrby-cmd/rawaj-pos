@@ -6,7 +6,7 @@
 // assets. It deliberately does NOT cache API responses (/api/*) - sale data,
 // auth, settings, etc. must always come from the network, never a stale
 // cached copy.
-const CACHE_NAME = "rawaj-shell-v1";
+const CACHE_NAME = "rawaj-shell-v2";
 const APP_SHELL = ["/", "/index.html", "/manifest.json", "/icon.png", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {
