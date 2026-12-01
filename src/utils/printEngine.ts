@@ -25,8 +25,9 @@ export function getDocTemplate(key?: string): DocTemplate {
 export function docStylesFor(template: DocTemplate = DOC_TEMPLATES[0]): string {
   return `
   body { font-family: "Calibri", Tahoma, Arial, sans-serif; color: #1e293b; }
-  .doc-hd { display: flex; align-items: center; gap: 14px; border-bottom: 3px solid ${template.accent}; padding-bottom: 14px; margin-bottom: 16px; }
-  .doc-hd img { height: 56px; }
+  .doc-hd { display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 3px solid ${template.accent}; padding-bottom: 14px; margin-bottom: 16px; }
+  .doc-hd-logo { width: 56px; height: 56px; min-width: 56px; display: flex; align-items: center; justify-content: center; }
+  .doc-hd img { max-width: 100%; max-height: 100%; object-fit: contain; }
   .doc-hd h1 { font-size: 19px; margin: 0; }
   .doc-meta { font-size: 12.5px; margin: 4px 0; line-height: 1.6; }
   .doc-notes { font-size: 12px; margin-top: 16px; color: #475569; }

@@ -9,7 +9,7 @@ import type { BizData, Project, ProjectStatus, Milestone } from "../utils/bizTyp
 export interface TeamPerson { id: number; name: string }
 interface Props {
   page: "projects" | "milestones"; data: BizData; onChange: (d: BizData) => void; currency: string; lang: string;
-  onNavigate: (p: string) => void; team: TeamPerson[]; myId: number | null; clients: { name: string; phone?: string }[]; officeName: string; isEngineering: boolean;
+  onNavigate: (p: string) => void; team: TeamPerson[]; myId: number | null; clients: { name: string; phone?: string }[]; officeName: string; isEngineering: boolean; logoUrl?: string;
 }
 const fmt = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const STATUS: Record<ProjectStatus, { ar: string; cls: string }> = {
@@ -29,7 +29,7 @@ const addDays = (n: number) => iso(new Date(Date.now() + n * 864e5));
 const dueOf = (p: Project) => p.budget + (p.costs || []).reduce((a, x) => a + x.amount, 0) - p.paid;
 const emptyForm = () => ({ no: "", title: "", client: "", clientPhone: "", location: "", type: "", stage: STAGES[0], priority: "normal" as "normal" | "high", managerId: "", budget: "", opened: today(), notes: "" });
 
-export const ProjectsView: React.FC<Props> = ({ page, data, onChange, currency, lang, onNavigate, team, myId, clients, officeName, isEngineering }) => {
+export const ProjectsView: React.FC<Props> = ({ page, data, onChange, currency, lang, onNavigate, team, myId, clients, officeName, isEngineering, logoUrl }) => {
   const ar = lang === "ar";
   const TYPES = isEngineering ? TYPES_E : TYPES_C;
   const managerLabel = isEngineering ? (ar ? "المهندس المسؤول" : "Engineer") : (ar ? "مشرف المشروع" : "Supervisor");
@@ -117,7 +117,7 @@ export const ProjectsView: React.FC<Props> = ({ page, data, onChange, currency, 
       [{ text: "المتبقي", flex: 3.5, grand: true }, { text: `${fmt(dueOf(p))} ${currency}`, flex: 2, grand: true }]
     ];
     const table = renderDocTable(columns, rows, footer, template);
-    const body = `<div class="doc-hd"><h1>${officeName}</h1></div><p class="doc-meta">كشف حساب العميل: <b>${p.client}</b> — مشروع: ${p.no ? p.no + " — " : ""}${p.title}</p>${table}${brandFooterHtml(ar)}`;
+    const body = `<div class="doc-hd"><h1>${officeName}</h1>${logoUrl ? `<div class="doc-hd-logo"><img src="${logoUrl}" /></div>` : ""}</div><p class="doc-meta">كشف حساب العميل: <b>${p.client}</b> — مشروع: ${p.no ? p.no + " — " : ""}${p.title}</p>${table}${brandFooterHtml(ar)}`;
     const styles = docStylesFor(template) + `body{padding:28px}`;
     return { body, styles };
   };

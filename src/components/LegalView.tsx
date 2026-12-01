@@ -9,7 +9,7 @@ import type { BizData, LegalCase, LegalSession, CaseStatus } from "../utils/bizT
 export interface LegalPerson { id: number; name: string }
 interface Props {
   page: "cases" | "sessions"; data: BizData; onChange: (d: BizData) => void; currency: string; lang: string;
-  onNavigate: (p: string) => void; lawyers: LegalPerson[]; myId: number | null; clients: { name: string; phone?: string }[]; officeName: string;
+  onNavigate: (p: string) => void; lawyers: LegalPerson[]; myId: number | null; clients: { name: string; phone?: string }[]; officeName: string; logoUrl?: string;
 }
 const fmt = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const STATUS: Record<CaseStatus, { ar: string; cls: string }> = {
@@ -31,7 +31,7 @@ const dueOf = (c: LegalCase) => c.fee + (c.costs || []).reduce((a, x) => a + x.a
 
 const emptyForm = () => ({ no: "", title: "", client: "", clientPhone: "", opponent: "", court: "", type: TYPES[0], stage: STAGES[0], priority: "normal" as "normal" | "high", lawyerId: "", fee: "", opened: today(), notes: "" });
 
-export const LegalView: React.FC<Props> = ({ page, data, onChange, currency, lang, onNavigate, lawyers, myId, clients, officeName }) => {
+export const LegalView: React.FC<Props> = ({ page, data, onChange, currency, lang, onNavigate, lawyers, myId, clients, officeName, logoUrl }) => {
   const ar = lang === "ar";
   const [q, setQ] = useState("");
   const [st, setSt] = useState<"all" | "active" | CaseStatus>("active");
@@ -123,7 +123,7 @@ export const LegalView: React.FC<Props> = ({ page, data, onChange, currency, lan
       [{ text: "المتبقي", flex: 3.8, grand: true }, { text: `${fmt(dueOf(c))} ${currency}`, flex: 2.6, grand: true }]
     ];
     const table = renderDocTable(columns, rows, footer, template);
-    const body = `<div class="doc-hd"><h1>${officeName}</h1></div><p class="doc-meta">كشف حساب الموكّل: <b>${c.client}</b> — قضية: ${c.no ? c.no + " — " : ""}${c.title}</p>${table}${brandFooterHtml(ar)}`;
+    const body = `<div class="doc-hd"><h1>${officeName}</h1>${logoUrl ? `<div class="doc-hd-logo"><img src="${logoUrl}" /></div>` : ""}</div><p class="doc-meta">كشف حساب الموكّل: <b>${c.client}</b> — قضية: ${c.no ? c.no + " — " : ""}${c.title}</p>${table}${brandFooterHtml(ar)}`;
     const styles = docStylesFor(template) + `body{padding:28px}`;
     return { body, styles };
   };

@@ -11,7 +11,12 @@
  */
 import html2pdf from "html2pdf.js";
 
-export async function downloadHtmlAsPdf(bodyHtml: string, filename: string, options: { isRtl?: boolean; extraStyles?: string } = {}): Promise<boolean> {
+/**
+ * Renders bodyHtml into a hidden iframe and returns the resulting PDF as a
+ * Blob (no save/download side-effect - the caller decides what to do with
+ * the bytes: write them to disk, or hand them to the OS share sheet).
+ */
+async function renderHtmlToPdfBlob(bodyHtml: string, options: { isRtl?: boolean; extraStyles?: string } = {}): Promise<Blob | null> {
   const { isRtl = true, extraStyles = "" } = options;
 
   const existingFrame = document.getElementById("barq-pdf-export-frame");
@@ -32,7 +37,7 @@ export async function downloadHtmlAsPdf(bodyHtml: string, filename: string, opti
 
   try {
     const frameDoc = frame.contentWindow?.document;
-    if (!frameDoc) return false;
+    if (!frameDoc) return null;
 
     frameDoc.open();
     frameDoc.write(`<!DOCTYPE html>
@@ -57,25 +62,75 @@ export async function downloadHtmlAsPdf(bodyHtml: string, filename: string, opti
     await new Promise((resolve) => setTimeout(resolve, 150));
 
     const root = frameDoc.getElementById("pdf-root");
-    if (!root) return false;
+    if (!root) return null;
 
-    await html2pdf()
+    const blob: Blob = await html2pdf()
       .set({
         margin: 10,
-        filename,
         image: { type: "jpeg", quality: 0.98 },
         html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" },
         jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }
       })
       .from(root)
-      .save();
-    return true;
+      .outputPdf("blob");
+    return blob;
   } catch (err) {
     console.error("[pdfExport] Failed to generate PDF:", err);
-    return false;
+    return null;
   } finally {
     setTimeout(() => {
       try { frame.remove(); } catch (_) {}
     }, 500);
   }
+}
+
+function triggerBrowserDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+export async function downloadHtmlAsPdf(bodyHtml: string, filename: string, options: { isRtl?: boolean; extraStyles?: string } = {}): Promise<boolean> {
+  const blob = await renderHtmlToPdfBlob(bodyHtml, options);
+  if (!blob) return false;
+  triggerBrowserDownload(blob, filename);
+  return true;
+}
+
+/**
+ * Shares the generated PDF through the device's native share sheet (so the
+ * customer's name reaches WhatsApp etc. as the real attached file name, and
+ * the message text + PDF travel together as ONE action) when the browser
+ * supports the Web Share API with files; otherwise falls back to a plain
+ * download so the user can still attach the file by hand.
+ */
+export async function shareOrDownloadPdf(
+  bodyHtml: string,
+  filename: string,
+  text: string,
+  options: { isRtl?: boolean; extraStyles?: string } = {}
+): Promise<"shared" | "downloaded" | "cancelled" | "failed"> {
+  const blob = await renderHtmlToPdfBlob(bodyHtml, options);
+  if (!blob) return "failed";
+
+  try {
+    const file = new File([blob], filename, { type: "application/pdf" });
+    const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean };
+    if (nav.canShare && nav.share && nav.canShare({ files: [file] })) {
+      await nav.share({ files: [file], text });
+      return "shared";
+    }
+  } catch (err: any) {
+    if (err?.name === "AbortError") return "cancelled";
+    // fall through to the download fallback below
+  }
+
+  triggerBrowserDownload(blob, filename);
+  return "downloaded";
 }

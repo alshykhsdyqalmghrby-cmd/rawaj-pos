@@ -318,8 +318,8 @@ export const DocumentsView: React.FC<Props> = (props) => {
                 {qLines.map((l) => (
                   <div key={l.id} className="flex items-center gap-2 px-3 py-2 text-xs">
                     <span className="font-bold flex-1 truncate">{l.emoji} {l.name}</span>
-                    <input type="number" min="0" step="any" value={l.price} onChange={(e) => setQLines(qLines.map((x) => x.id === l.id ? { ...x, price: parseFloat(e.target.value) || 0 } : x))} className="w-20 bg-bg-input border border-slate-300 rounded-lg px-2 py-1 font-mono" />
-                    <input type="number" min="0" step="any" value={l.qty} onChange={(e) => setQLines(qLines.map((x) => x.id === l.id ? { ...x, qty: parseFloat(e.target.value) || 0 } : x))} className="w-16 bg-bg-input border border-slate-300 rounded-lg px-2 py-1 font-mono" />
+                    <input type="number" min="0" step="any" placeholder={ar ? "السعر" : "Price"} value={l.price || ""} onChange={(e) => setQLines(qLines.map((x) => x.id === l.id ? { ...x, price: parseFloat(e.target.value) || 0 } : x))} className="w-20 bg-bg-input border border-slate-300 rounded-lg px-2 py-1 font-mono" />
+                    <input type="number" min="0" step="any" placeholder={ar ? "الكمية" : "Qty"} value={l.qty || ""} onChange={(e) => setQLines(qLines.map((x) => x.id === l.id ? { ...x, qty: parseFloat(e.target.value) || 0 } : x))} className="w-16 bg-bg-input border border-slate-300 rounded-lg px-2 py-1 font-mono" />
                     <button onClick={() => setQLines(qLines.filter((x) => x.id !== l.id))} className="text-red-600 cursor-pointer"><Trash2 size={14} /></button>
                   </div>
                 ))}

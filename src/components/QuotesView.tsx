@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Plus, Trash2, X, Search, Printer, MessageCircle, FileSignature, ChevronDown, ChevronUp, Pencil, FileDown, Palette, Check, Briefcase } from "lucide-react";
 import { brandFooterHtml } from "../utils/brand";
 import { printHtmlDocument, renderDocTable, docStylesFor, DOC_TEMPLATES, getDocTemplate, type DocTemplate } from "../utils/printEngine";
-import { downloadHtmlAsPdf } from "../utils/pdfExport";
+import { downloadHtmlAsPdf, shareOrDownloadPdf } from "../utils/pdfExport";
 import { useDocTemplate } from "../utils/docTemplateHook";
 import type { BizData, Quote, QuoteItem, QuoteStatus, Project } from "../utils/bizTypes";
 
@@ -55,6 +55,11 @@ function quoteExtraStyles(template: DocTemplate): string {
   .qd-meta>div{flex:1;min-width:0;text-align:right;}
   .qd-kv{margin:3px 0;}
   .qd-kv b{color:#1e293b;}
+  .qd-totals{display:flex;justify-content:flex-end;margin-top:14px;}
+  .qd-totals-box{width:280px;max-width:60%;border-radius:10px;overflow:hidden;border:1px solid ${template.border};box-shadow:0 1px 3px rgba(0,0,0,0.06);}
+  .qd-totals-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;font-size:12.5px;font-weight:700;background:#fff;border-bottom:1px solid ${template.border};}
+  .qd-totals-row:last-child{border-bottom:none;}
+  .qd-totals-row.grand{background:${template.accent};color:${template.headerText};font-size:14.5px;font-weight:900;padding:10px 14px;}
 `;
 }
 
@@ -107,6 +112,21 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
     }
   });
 
+  // Remembers every value the owner has ever typed into each free-text item
+  // column (e.g. "البند") across all past quotes, so typing a few letters in
+  // a cell offers the old values back via the browser's native autocomplete
+  // (<datalist>) - makes repeat items ("نوافذ شتر اسباني" etc.) one click
+  // instead of retyping the whole description every time.
+  const colSuggestions = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    for (const c of cols) {
+      const vals = new Set<string>();
+      for (const qt of data.quotes) for (const it of qt.items) { const v = it.cells[c]; if (v && v.trim()) vals.add(v.trim()); }
+      map[c] = Array.from(vals).slice(0, 80);
+    }
+    return map;
+  }, [data.quotes, cols]);
+
   const setRow = (i: number, patchFn: (it: QuoteItem) => QuoteItem) => { if (!form) return; const items = form.v.items.slice(); items[i] = patchFn(items[i]); setForm({ ...form, v: { ...form.v, items } }); };
   const addRow = () => { if (!form) return; setForm({ ...form, v: { ...form.v, items: [...form.v.items, newItem(cols)] } }); };
   const delRow = (i: number) => { if (!form) return; setForm({ ...form, v: { ...form.v, items: form.v.items.filter((_, j) => j !== i) } }); };
@@ -128,21 +148,27 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
     const itemCols: string[] = Array.from(new Set(x.items.flatMap((it: QuoteItem) => Object.keys(it.cells))));
     const columns = [...itemCols.map((c) => ({ label: c, flex: 2 })), { label: ar ? "الكمية" : "Qty", flex: 1, numeric: true }, { label: ar ? "سعر الوحدة" : "Unit price", flex: 1.3, numeric: true }, { label: ar ? "المجموع" : "Total", flex: 1.3, numeric: true }];
     const rows = x.items.map((it) => [...itemCols.map((c) => it.cells[c] || ""), String(it.qty), fmt(it.price), fmt(it.qty * it.price)]);
-    const labelFlex = columns.slice(0, -1).reduce((a, c) => a + (c.flex ?? 1), 0);
-    const lastFlex = columns[columns.length - 1].flex;
     const subtotal = x.items.reduce((a, it) => a + it.qty * it.price, 0);
     const netAfterDiscount = Math.max(0, subtotal - (x.discount || 0));
     const rate = taxRate ?? 15;
     const vatAmount = (netAfterDiscount * rate) / 100;
     const grandTotal = netAfterDiscount + vatAmount;
 
-    const footerRows = [
-      [{ text: "المجموع", flex: labelFlex }, { text: `${fmt(subtotal)} ${currency}`, flex: lastFlex }],
-      ...(x.discount ? [[{ text: "الخصم", flex: labelFlex }, { text: `${fmt(x.discount)} ${currency}`, flex: lastFlex }]] : []),
-      [{ text: `القيمة المضافة (${rate}%)`, flex: labelFlex }, { text: `${fmt(vatAmount)} ${currency}`, flex: lastFlex }],
-      [{ text: "الإجمالي", flex: labelFlex, grand: true }, { text: `${fmt(grandTotal)} ${currency}`, flex: lastFlex, grand: true }]
+    const table = renderDocTable(columns, rows, [], template);
+
+    // Totals rendered as their own standalone box BELOW the item table
+    // (not as extra grid rows inside it) - matches the classic tax-estimate
+    // reference design, where the subtotal/VAT/total sit apart from the
+    // item grid in their own compact, boxed block.
+    const totalsRows = [
+      { label: "المجموع", value: `${fmt(subtotal)} ${currency}` },
+      ...(x.discount ? [{ label: "الخصم", value: `${fmt(x.discount)} ${currency}` }] : []),
+      { label: `القيمة المضافة (${rate}%)`, value: `${fmt(vatAmount)} ${currency}` }
     ];
-    const table = renderDocTable(columns, rows, footerRows, template);
+    const totals = `<div class="qd-totals"><div class="qd-totals-box">
+      ${totalsRows.map((r) => `<div class="qd-totals-row"><span>${r.label}</span><span>${r.value}</span></div>`).join("")}
+      <div class="qd-totals-row grand"><span>الإجمالي</span><span>${fmt(grandTotal)} ${currency}</span></div>
+    </div></div>`;
 
     const kv = (label: string, value?: string) => value ? `<div class="qd-kv"><b>${label}:</b> ${value}</div>` : "";
 
@@ -168,6 +194,7 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
     const body = `${header}
       ${meta}
       ${table}
+      ${totals}
       ${notes}
       ${brandFooterHtml(ar)}`;
     const styles = docStylesFor(template) + quoteExtraStyles(template);
@@ -179,10 +206,14 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
     printHtmlDocument(body, { title: `عرض سعر ${x.no}`, isRtl: true, extraStyles: styles });
   };
 
+  // Named after the CUSTOMER, not the app/store, so when the file lands on
+  // WhatsApp (or anywhere else) it reads as "quote for Ahmed", not "Rawaj".
+  const quoteFileName = (x: Quote) => `عرض سعر - ${(x.client || "عميل").trim()} - ${x.no}.pdf`;
+
   const downloadQuotePdf = async (x: Quote) => {
     const { body, styles } = quoteDocHtml(x);
     setPdfBusyId(x.id);
-    const ok = await downloadHtmlAsPdf(body, `عرض-سعر-${x.no}.pdf`, { isRtl: true, extraStyles: styles });
+    const ok = await downloadHtmlAsPdf(body, quoteFileName(x), { isRtl: true, extraStyles: styles });
     setPdfBusyId(null);
     if (!ok) setErr(ar ? "تعذّر إنشاء ملف PDF، جرّب الطباعة بدلاً من ذلك" : "Could not generate PDF");
     return ok;
@@ -190,10 +221,23 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
 
   const sendWhatsapp = async (x: Quote) => {
     const total = quoteTotal(x, taxRate);
-    const msg = `السيد/ة ${x.client}، عرض السعر رقم ${x.no}${x.project ? ` لمشروع «${x.project}»` : ""} جاهز بإجمالي ${fmt(total)} ${currency}.\n${officeName}\n(مرفق لكم ملف العرض PDF)`;
-    const phone = waPhone(x.clientPhone);
-    await downloadQuotePdf(x);
-    window.open(phone ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
+    const msg = `السيد/ة ${x.client}، عرض السعر رقم ${x.no}${x.project ? ` لمشروع «${x.project}»` : ""} جاهز بإجمالي ${fmt(total)} ${currency}.\n${officeName}`;
+    const { body, styles } = quoteDocHtml(x);
+    setPdfBusyId(x.id);
+    const result = await shareOrDownloadPdf(body, quoteFileName(x), msg, { isRtl: true, extraStyles: styles });
+    setPdfBusyId(null);
+
+    if (result === "failed") { setErr(ar ? "تعذّر إنشاء ملف PDF، جرّب الطباعة بدلاً من ذلك" : "Could not generate PDF"); return; }
+    if (result === "cancelled") return;
+
+    if (result === "downloaded") {
+      // The device couldn't share the file directly (desktop browser, or an
+      // older WebView) - the PDF was saved to Downloads instead, so point
+      // the text message to WhatsApp and let the user attach it manually.
+      const phone = waPhone(x.clientPhone);
+      const msgWithNote = `${msg}\n(تم تنزيل ملف عرض السعر PDF على جهازك، برجاء إرفاقه هنا يدويًا)`;
+      window.open(phone ? `https://wa.me/${phone}?text=${encodeURIComponent(msgWithNote)}` : `https://wa.me/?text=${encodeURIComponent(msgWithNote)}`, "_blank");
+    }
     if (x.status === "draft") patch(x.id, { status: "sent" });
   };
 
@@ -299,6 +343,9 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
                       <button type="button" onClick={() => printQuote(x)} className="px-3 py-2 rounded-xl text-[11px] font-black border border-slate-200 bg-white text-slate-700 cursor-pointer flex items-center gap-1"><Printer size={12} />{ar ? "طباعة" : "Print"}</button>
                       <button type="button" disabled={pdfBusyId === x.id} onClick={() => downloadQuotePdf(x)} className="px-3 py-2 rounded-xl text-[11px] font-black border border-slate-200 bg-white text-slate-700 cursor-pointer flex items-center gap-1 disabled:opacity-50"><FileDown size={12} />{pdfBusyId === x.id ? (ar ? "جاري الإنشاء…" : "Generating…") : (ar ? "تحميل PDF" : "Download PDF")}</button>
                       <button type="button" disabled={pdfBusyId === x.id} onClick={() => sendWhatsapp(x)} className="px-3 py-2 rounded-xl text-[11px] font-black bg-emerald-600 text-white cursor-pointer flex items-center gap-1 disabled:opacity-50"><MessageCircle size={12} />{ar ? "إرسال واتساب" : "WhatsApp"}</button>
+                      {x.status !== "accepted" && !x.convertedProjectId && (
+                        <button type="button" onClick={() => patch(x.id, { status: "accepted" })} className="px-3 py-2 rounded-xl text-[11px] font-black bg-amber-500 text-white cursor-pointer flex items-center gap-1"><Check size={12} />{ar ? "العميل وافق ✓ قبول العرض" : "Customer approved ✓ Accept"}</button>
+                      )}
                       {x.status === "accepted" && !x.convertedProjectId && (
                         <button type="button" onClick={() => convertToProject(x)} className="px-3 py-2 rounded-xl text-[11px] font-black bg-teal-700 text-white cursor-pointer flex items-center gap-1"><Briefcase size={12} />{ar ? "تحويل لمشروع" : "Convert to project"}</button>
                       )}
@@ -335,15 +382,20 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
               <div><label className={lbl}>{ar ? `الخصم (${currency})` : "Discount"}</label><input className={inp} type="number" value={form.v.discount} onChange={(e) => setForm({ ...form, v: { ...form.v, discount: e.target.value } })} /></div>
             </div>
 
+            {cols.map((c, ci) => (
+              <datalist key={c} id={`qds-${ci}`}>
+                {(colSuggestions[c] || []).map((v) => <option key={v} value={v} />)}
+              </datalist>
+            ))}
             <div className="overflow-x-auto border border-slate-200 rounded-xl">
-              <table className="w-full text-[11px] border-collapse min-w-[560px]">
+              <table className="w-full text-[11px] border-collapse min-w-[760px]">
                 <thead><tr className="bg-slate-50">{cols.map((c) => <th key={c} className="px-2 py-2 font-black text-slate-600 border-b border-slate-200">{c}</th>)}<th className="px-2 py-2 font-black text-slate-600 border-b border-slate-200">{ar ? "كمية" : "Qty"}</th><th className="px-2 py-2 font-black text-slate-600 border-b border-slate-200">{ar ? "السعر" : "Price"}</th><th className="px-2 py-2 border-b border-slate-200"></th></tr></thead>
                 <tbody>
                   {form.v.items.map((it, i) => (
                     <tr key={it.id}>
-                      {cols.map((c) => <td key={c} className="p-1 border-b border-slate-100"><input className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={it.cells[c] || ""} onChange={(e) => setRow(i, (row) => ({ ...row, cells: { ...row.cells, [c]: e.target.value } }))} /></td>)}
-                      <td className="p-1 border-b border-slate-100"><input type="number" className="w-16 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={it.qty} onChange={(e) => setRow(i, (row) => ({ ...row, qty: parseFloat(e.target.value) || 0 }))} /></td>
-                      <td className="p-1 border-b border-slate-100"><input type="number" className="w-20 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={it.price} onChange={(e) => setRow(i, (row) => ({ ...row, price: parseFloat(e.target.value) || 0 }))} /></td>
+                      {cols.map((c, ci) => <td key={c} className="p-1 border-b border-slate-100"><input list={`qds-${ci}`} className="w-full min-w-[190px] bg-white border border-slate-200 rounded-lg px-2.5 py-2 text-[13px] font-bold" value={it.cells[c] || ""} onChange={(e) => setRow(i, (row) => ({ ...row, cells: { ...row.cells, [c]: e.target.value } }))} /></td>)}
+                      <td className="p-1 border-b border-slate-100"><input type="number" placeholder={ar ? "الكمية" : "Qty"} className="w-16 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={it.qty || ""} onChange={(e) => setRow(i, (row) => ({ ...row, qty: parseFloat(e.target.value) || 0 }))} /></td>
+                      <td className="p-1 border-b border-slate-100"><input type="number" placeholder={ar ? "السعر" : "Price"} className="w-20 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold" value={it.price || ""} onChange={(e) => setRow(i, (row) => ({ ...row, price: parseFloat(e.target.value) || 0 }))} /></td>
                       <td className="p-1 border-b border-slate-100"><button type="button" onClick={() => delRow(i)} className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 size={13} /></button></td>
                     </tr>
                   ))}

@@ -740,23 +740,25 @@ Thank you for your visit! ❤️`;
             className={`bg-white text-neutral-900 p-6 font-sans text-start rounded-xl select-none transition-colors ${isRtl ? "rtl" : "ltr"}`}
           >
             {/* Header */}
-            <div className="text-center pb-4 border-b border-dashed border-slate-700">
+            <div className="flex items-start justify-between gap-3 pb-4 border-b border-dashed border-slate-700">
+              <div className="text-start min-w-0">
+                <h2 className="text-xl font-black tracking-tight text-[#0d2e27] mb-1">{storeName}</h2>
+                <p className="text-[11px] text-teal-700 font-semibold leading-relaxed">{storeType} {address ? `· ${address}` : ""}</p>
+
+                <div className="inline-flex items-center gap-1.5 mt-2.5 px-3.5 py-1 bg-teal-50 border border-teal-200 text-teal-900 text-[10px] font-black rounded-full">
+                  <ShieldCheck size={13} className="text-[#2f8a7d]" />
+                  <span>{invoiceTypeLabelText}</span>
+                </div>
+              </div>
               {logoUrl ? (
-                <div className="w-16 h-16 mx-auto mb-2.5 flex items-center justify-center overflow-hidden">
+                <div className="w-14 h-14 min-w-[3.5rem] shrink-0 flex items-center justify-center overflow-hidden">
                   <img src={logoUrl} alt={storeName} className="max-w-full max-h-full object-contain rounded-lg" referrerPolicy="no-referrer" />
                 </div>
               ) : (
-                <div className="w-12 h-12 bg-gradient-to-br from-[#2f8a7d] to-[#14d0c9] rounded-xl flex items-center justify-center text-white font-black text-2xl mx-auto mb-2.5 shadow-md">
+                <div className="w-12 h-12 min-w-[3rem] shrink-0 bg-gradient-to-br from-[#2f8a7d] to-[#14d0c9] rounded-xl flex items-center justify-center text-white font-black text-2xl shadow-md">
                   🏪
                 </div>
               )}
-              <h2 className="text-xl font-black tracking-tight text-[#0d2e27] mb-1">{storeName}</h2>
-              <p className="text-[11px] text-teal-700 font-semibold leading-relaxed">{storeType} {address ? `· ${address}` : ""}</p>
-              
-              <div className="inline-flex items-center gap-1.5 mt-2.5 px-3.5 py-1 bg-teal-50 border border-teal-200 text-teal-900 text-[10px] font-black rounded-full">
-                <ShieldCheck size={13} className="text-[#2f8a7d]" />
-                <span>{invoiceTypeLabelText}</span>
-              </div>
             </div>
 
             {/* Metadata Fields */}

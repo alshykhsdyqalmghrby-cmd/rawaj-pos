@@ -3416,11 +3416,11 @@ export default function App() {
           )}
 
           {(activePage === "cases" || activePage === "sessions") && (
-            <LegalView page={activePage as any} data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} lawyers={employees.filter((e) => e.active !== false).map((e) => ({ id: e.id, name: e.name }))} myId={activeEmpId} clients={customers.map((c: any) => ({ name: c.name, phone: c.phone }))} officeName={settings.storeName || ""} />
+            <LegalView page={activePage as any} data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} lawyers={employees.filter((e) => e.active !== false).map((e) => ({ id: e.id, name: e.name }))} myId={activeEmpId} clients={customers.map((c: any) => ({ name: c.name, phone: c.phone }))} officeName={settings.storeName || ""} logoUrl={settings.logoUrl} />
           )}
 
           {(activePage === "projects" || activePage === "milestones") && (
-            <ProjectsView page={activePage as any} data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} team={employees.filter((e) => e.active !== false).map((e) => ({ id: e.id, name: e.name }))} myId={activeEmpId} clients={customers.map((c: any) => ({ name: c.name, phone: c.phone }))} officeName={settings.storeName || ""} isEngineering={activityOf(settings.storeType).key === "engineering"} />
+            <ProjectsView page={activePage as any} data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} team={employees.filter((e) => e.active !== false).map((e) => ({ id: e.id, name: e.name }))} myId={activeEmpId} clients={customers.map((c: any) => ({ name: c.name, phone: c.phone }))} officeName={settings.storeName || ""} isEngineering={activityOf(settings.storeType).key === "engineering"} logoUrl={settings.logoUrl} />
           )}
 
           {(activePage === "patients" || activePage === "appointments") && (
@@ -3596,11 +3596,27 @@ export default function App() {
                 <p className="text-xs text-slate-500 mt-1 font-bold">{currentLang === "ar" ? "الإعدادات هي الأساس: منها تتحكم في نشاطك وفريقك وفاتورتك وبياناتك." : t.settingsSub}</p>
               </div>
 
+              {!settings.logoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setSettingsTab('invoice')}
+                  className="w-full flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-start cursor-pointer hover:bg-amber-100 transition-all shrink-0"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xl">🖼️</span>
+                    <span className="text-xs font-black text-amber-800">
+                      {currentLang === "ar" ? "لسه مرفعتش شعار متجرك — دوس هنا لرفعه الآن" : "You haven't uploaded your store logo yet — tap here to add it"}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-black text-amber-700 whitespace-nowrap">{currentLang === "ar" ? "رفع الشعار ←" : "Upload logo →"}</span>
+                </button>
+              )}
+
               <div className="flex gap-1 overflow-x-auto border-b border-slate-200 shrink-0">
                 {([
                   ["business", currentLang === "ar" ? "النشاط والمنشأة" : "Business"],
                   ["team", currentLang === "ar" ? "الفريق والصلاحيات" : "Team & access"],
-                  ["invoice", currentLang === "ar" ? "الفاتورة والهوية" : "Invoice & brand"],
+                  ["invoice", currentLang === "ar" ? "الفاتورة والشعار 🖼️" : "Invoice & Logo"],
                   ["data", currentLang === "ar" ? "التاريخ والنسخ الاحتياطي" : "Date & backup"]
                 ] as const).map(([k, label]) => (
                   <button key={k} type="button" onClick={() => setSettingsTab(k)} className={`px-4 py-2.5 text-xs font-black whitespace-nowrap cursor-pointer border-b-2 transition-colors ${settingsTab === k ? "border-teal-600 text-teal-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}>{label}</button>
