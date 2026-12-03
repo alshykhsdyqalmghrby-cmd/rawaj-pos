@@ -211,6 +211,8 @@ export interface PurchaseOrder {
   notes?: string;
   date: string; // YYYY-MM-DD
   status: "paid" | "partial" | "pending";
+  items?: { productId: number; name: string; qty: number; cost: number }[]; // product lines, when entered item by item
+  returned?: number; // value returned to the supplier and taken off this invoice
 }
 
 export interface CashTransaction {
@@ -362,6 +364,8 @@ export interface StoreBackupData {
   quotes?: Quote[];
   stockTakes?: StockTake[];
   auditLog?: AuditEntry[];
+  biz?: any; // industry modules + chart of accounts / journal (BizData)
+  erp?: any; // credit invoices, installments, purchase orders/returns, stock adjustments, payroll, leaves (ErpData)
   settings: Settings;
   customNavLabels?: Record<string, { icon: string; name: string }>;
   selectedStickers?: string[];

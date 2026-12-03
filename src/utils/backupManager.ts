@@ -28,7 +28,7 @@ import {
 import { safeStorage } from "./storage";
 
 /** Collections that live outside the original backup call sites; kept current by App so every backup includes them. */
-let backupExtras: { returns: SaleReturn[]; quotes: Quote[]; stockTakes: StockTake[]; auditLog: AuditEntry[] } = { returns: [], quotes: [], stockTakes: [], auditLog: [] };
+let backupExtras: { returns: SaleReturn[]; quotes: Quote[]; stockTakes: StockTake[]; auditLog: AuditEntry[]; biz?: any; erp?: any } = { returns: [], quotes: [], stockTakes: [], auditLog: [] };
 export function setBackupExtras(extras: typeof backupExtras): void {
   backupExtras = extras;
 }
@@ -75,6 +75,8 @@ export function createStoreBackupPayload(params: {
     quotes: backupExtras.quotes,
     stockTakes: backupExtras.stockTakes,
     auditLog: backupExtras.auditLog,
+    biz: backupExtras.biz,
+    erp: backupExtras.erp,
     settings: params.settings,
     customNavLabels: params.customNavLabels || {},
     selectedStickers: params.selectedStickers || []

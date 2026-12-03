@@ -31,7 +31,7 @@ export const activityOf = (storeType: string): Activity => ACTIVITIES.find((a) =
 
 const LEGAL_HUB: Hub = { key: "legal", ar: "القضايا", en: "Cases", icon: "legal", pages: ["cases", "sessions"] };
 const FACTORY_HUB: Hub = { key: "factory", ar: "الإنتاج", en: "Production", icon: "factory", pages: ["recipes", "production"] };
-const ACCOUNTING_HUB: Hub = { key: "accounting", ar: "المحاسبة", en: "Accounting", icon: "accounting", pages: ["accounts", "journal", "trial_balance"] };
+const ACCOUNTING_HUB: Hub = { key: "accounting", ar: "المحاسبة", en: "Accounting", icon: "accounting", pages: ["accounts", "journal", "ledger", "trial_balance", "income_statement", "balance_sheet"] };
 const PROJECTS_HUB: Hub = { key: "projects", ar: "المشاريع", en: "Projects", icon: "projects", pages: ["projects", "milestones"] };
 const CLINIC_HUB: Hub = { key: "clinic", ar: "المرضى والمواعيد", en: "Patients", icon: "clinic", pages: ["patients", "appointments"] };
 const QUOTES_HUB: Hub = { key: "quotes", ar: "عروض أسعار المشاريع", en: "Project Quotes", icon: "quotes", pages: ["quotes"] };
@@ -44,21 +44,30 @@ const withPages = (key: string, pages: string[]): Hub => ({ ...base(key), pages 
 
 /** the sidebar for one activity: only the tools that business uses */
 export function hubsFor(storeType: string): Hub[] {
+  const list = hubsForActivity(storeType);
+  if (list.some((h) => h.key === "accounting")) return list;
+  const i = list.findIndex((h) => h.key === "finance");
+  const out = list.slice();
+  out.splice(i >= 0 ? i + 1 : out.length - 1, 0, ACCOUNTING_HUB);
+  return out;
+}
+
+function hubsForActivity(storeType: string): Hub[] {
   switch (activityKey(storeType)) {
     case "legal":
-      return [base("dashboard"), LEGAL_HUB, withPages("sales", ["invoices", "sales_docs"]), PRODUCT_QUOTES_HUB, withPages("customers", ["customers", "statement"]), withPages("finance", ["expenses", "cashbox", "debts"]), ACCOUNTING_HUB, base("hr"), withPages("reports", ["reports", "audit"]), base("system")];
+      return [base("dashboard"), LEGAL_HUB, withPages("sales", ["invoices", "sales_docs"]), PRODUCT_QUOTES_HUB, withPages("customers", ["customers", "statement"]), withPages("finance", ["expenses", "cashbox", "debts", "credit_invoices", "installments", "aging"]), ACCOUNTING_HUB, base("hr"), withPages("reports", ["reports", "audit"]), base("system")];
     case "accounting":
-      return [base("dashboard"), ACCOUNTING_HUB, withPages("sales", ["invoices", "sales_docs"]), PRODUCT_QUOTES_HUB, withPages("customers", ["customers", "statement"]), withPages("finance", ["expenses", "cashbox", "debts"]), base("hr"), withPages("reports", ["reports", "insights", "audit"]), base("system")];
+      return [base("dashboard"), ACCOUNTING_HUB, withPages("sales", ["invoices", "sales_docs"]), PRODUCT_QUOTES_HUB, withPages("customers", ["customers", "statement"]), withPages("finance", ["expenses", "cashbox", "debts", "credit_invoices", "installments", "aging"]), base("hr"), withPages("reports", ["reports", "insights", "audit"]), base("system")];
     case "construction":
-      return [base("dashboard"), PROJECTS_HUB, QUOTES_HUB, base("purchases"), withPages("customers", ["customers", "statement"]), withPages("finance", ["expenses", "cashbox", "debts", "unified_payments"]), base("hr"), withPages("reports", ["reports", "audit"]), base("system")];
+      return [base("dashboard"), PROJECTS_HUB, QUOTES_HUB, base("purchases"), withPages("customers", ["customers", "statement"]), withPages("finance", ["expenses", "cashbox", "debts", "credit_invoices", "installments", "aging", "unified_payments"]), base("hr"), withPages("reports", ["reports", "audit"]), base("system")];
     case "engineering":
       // Engineering offices get the same project-style quote tool as construction
       // (scope of work / execution duration / payment terms / validity, BOQ-style
       // columns) rather than the generic product-search quote, since their quotes
       // are for design/consulting work on a project, not off-the-shelf items.
-      return [base("dashboard"), PROJECTS_HUB, QUOTES_HUB, withPages("sales", ["invoices", "sales_docs"]), withPages("customers", ["customers", "statement"]), withPages("finance", ["expenses", "cashbox", "debts"]), base("hr"), withPages("reports", ["reports", "audit"]), base("system")];
+      return [base("dashboard"), PROJECTS_HUB, QUOTES_HUB, withPages("sales", ["invoices", "sales_docs"]), withPages("customers", ["customers", "statement"]), withPages("finance", ["expenses", "cashbox", "debts", "credit_invoices", "installments", "aging"]), base("hr"), withPages("reports", ["reports", "audit"]), base("system")];
     case "medical":
-      return [base("dashboard"), CLINIC_HUB, withPages("sales", ["invoices", "sales_docs"]), PRODUCT_QUOTES_HUB, withPages("finance", ["expenses", "cashbox", "debts"]), base("hr"), withPages("reports", ["reports", "audit"]), base("system")];
+      return [base("dashboard"), CLINIC_HUB, withPages("sales", ["invoices", "sales_docs"]), PRODUCT_QUOTES_HUB, withPages("finance", ["expenses", "cashbox", "debts", "credit_invoices", "installments", "aging"]), base("hr"), withPages("reports", ["reports", "audit"]), base("system")];
     case "factory": {
       const all = HUBS.slice();
       const i = all.findIndex((h) => h.key === "stock");

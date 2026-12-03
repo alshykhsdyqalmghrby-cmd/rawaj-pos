@@ -11,7 +11,7 @@ export interface ProdOrder { id: number; recipeId: number; recipeName: string; b
 export type AccountType = "asset" | "liability" | "equity" | "revenue" | "expense";
 export interface Account { id: number; code: string; name: string; type: AccountType }
 export interface JournalLine { accountId: number; debit: number; credit: number }
-export interface JournalEntry { id: number; date: string; memo: string; lines: JournalLine[] }
+export interface JournalEntry { id: number; date: string; memo: string; lines: JournalLine[]; auto?: boolean; source?: string }
 export type ProjectStatus = "planned" | "active" | "completed" | "cancelled";
 export interface ProjectPayment { id: number; date: string; amount: number; note?: string }
 export interface ProjectCost { id: number; date: string; desc: string; amount: number }
@@ -44,15 +44,19 @@ export const DEFAULT_ACCOUNTS: Omit<Account, "id">[] = [
   { code: "1101", name: "الصندوق", type: "asset" },
   { code: "1102", name: "البنك", type: "asset" },
   { code: "1201", name: "العملاء (ذمم مدينة)", type: "asset" },
+  { code: "1202", name: "سلف الموظفين", type: "asset" },
   { code: "1301", name: "المخزون", type: "asset" },
   { code: "2101", name: "الموردون (ذمم دائنة)", type: "liability" },
   { code: "2201", name: "ضريبة القيمة المضافة", type: "liability" },
+  { code: "2301", name: "رواتب مستحقة", type: "liability" },
   { code: "3101", name: "رأس المال", type: "equity" },
   { code: "3201", name: "الأرباح المحتجزة", type: "equity" },
   { code: "4101", name: "إيرادات المبيعات", type: "revenue" },
   { code: "4201", name: "إيرادات خدمات", type: "revenue" },
+  { code: "4301", name: "إيرادات أخرى", type: "revenue" },
   { code: "5101", name: "تكلفة البضاعة المباعة", type: "expense" },
   { code: "5201", name: "رواتب وأجور", type: "expense" },
   { code: "5202", name: "إيجار", type: "expense" },
-  { code: "5203", name: "مصروفات عمومية", type: "expense" }
+  { code: "5203", name: "مصروفات عمومية", type: "expense" },
+  { code: "5301", name: "خسائر وتسويات المخزون", type: "expense" }
 ];

@@ -93,6 +93,11 @@ import { ClinicView } from "./components/ClinicView";
 import { QuotesView } from "./components/QuotesView";
 import { FactoryView } from "./components/FactoryView";
 import { AccountingView } from "./components/AccountingView";
+import { ErpView } from "./components/ErpView";
+import type { ErpPage, ErpActions } from "./components/ErpView";
+import { EMPTY_ERP } from "./utils/erpTypes";
+import type { ErpData } from "./utils/erpTypes";
+import { buildAutoJournal } from "./utils/autoJournal";
 import { DashboardView } from "./components/DashboardView";
 import { InvoicesView } from "./components/InvoicesView";
 import { CustomersView } from "./components/CustomersView";
@@ -269,8 +274,8 @@ export default function App() {
     if (!currentTenant) return false;
     const cleanTenant = String(currentTenant).replace(/\D/g, "");
     const cleanPhone = String(activeAccount?.phone || "").replace(/\D/g, "");
-    const storeN = String(activeAccount?.storeName || "").trim();
-    return cleanTenant === "01003444138" || cleanPhone === "01003444138" || storeN.includes("متجر برق الرئيسي") || storeN.includes("متجر رواج الرئيسي");
+    // only the manager's phone counts: a store NAME can be typed by anyone at sign-up
+    return cleanTenant === "01003444138" || cleanPhone === "01003444138";
   }, [currentTenant, activeAccount]);
 
   const isStoreLifetime = useMemo(() => {
@@ -359,6 +364,7 @@ export default function App() {
   const [stockTakes, setStockTakes] = useState<StockTake[]>([]);
   const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
   const [biz, setBiz] = useState<BizData>(EMPTY_BIZ);
+  const [erp, setErp] = useState<ErpData>(EMPTY_ERP);
   const [settings, setSettings] = useState<Settings>({
     taxRate: 15,
     storeName: "متجري",
@@ -812,12 +818,14 @@ export default function App() {
 
     // 3. Debts Overdue
     const activeDebts = debts.filter(d => d.status !== "paid");
+    const todayForDebts = new Date().toISOString().slice(0, 10);
     activeDebts.forEach(d => {
       const remaining = d.amount - d.paid;
+      const lateDays = d.dueDate && d.dueDate < todayForDebts ? Math.round((new Date(todayForDebts).getTime() - new Date(d.dueDate).getTime()) / 86400000) : 0;
       list.push({
         id: `debt-${d.id}`,
-        type: "warning",
-        title: currentLang === "ar" ? "مديونية مستحقة" : "Pending debt",
+        type: lateDays > 0 ? "danger" : "warning",
+        title: lateDays > 0 ? (currentLang === "ar" ? `مديونية متأخرة ${lateDays} يوم` : `Debt overdue ${lateDays}d`) : (currentLang === "ar" ? "مديونية مستحقة" : "Pending debt"),
         message: currentLang === "ar" ? `مستحقات متبقية على ${d.debtorName} بقيمة ${remaining.toFixed(2)} ${settings.currency}` : `Remaining balance on ${d.debtorName}: ${remaining.toFixed(2)} ${settings.currency}`,
         timestamp: d.dueDate ? (currentLang === "ar" ? `تاريخ الاستحقاق: ${d.dueDate}` : `Due: ${d.dueDate}`) : (currentLang === "ar" ? "ذمم معلقة" : "Outstanding"),
         icon: "CircleDollarSign"
@@ -922,6 +930,54 @@ export default function App() {
       });
     });
 
+    // 7b. Daftra-style follow-ups: installments, purchase orders, leaves, payroll
+    erp.installmentPlans.forEach((p) => {
+      p.rows.filter((r) => r.paid < r.amount - 0.004 && r.due <= soonIso).forEach((r) => {
+        const overdue = r.due < todayIso;
+        list.push({
+          id: `inst-${p.id}-${r.n}`,
+          type: overdue ? "danger" : "warning",
+          title: overdue ? (currentLang === "ar" ? "قسط متأخر" : "Installment overdue") : (currentLang === "ar" ? "قسط مستحق قريباً" : "Installment due soon"),
+          message: currentLang === "ar" ? `القسط ${r.n} من ${p.count} على ${p.customer}${p.ref ? ` (${p.ref})` : ""} بقيمة ${(r.amount - r.paid).toFixed(2)} ${settings.currency} بتاريخ ${r.due}.` : `Installment ${r.n}/${p.count} for ${p.customer}: ${(r.amount - r.paid).toFixed(2)} ${settings.currency} on ${r.due}.`,
+          timestamp: r.due,
+          icon: "CircleDollarSign"
+        });
+      });
+    });
+    erp.purchaseRequests.filter((pr) => (pr.status === "draft" || pr.status === "sent") && pr.expected && pr.expected < todayIso).forEach((pr) => {
+      list.push({
+        id: `po-late-${pr.id}`,
+        type: "warning",
+        title: currentLang === "ar" ? "أمر شراء تأخر استلامه" : "Purchase order late",
+        message: currentLang === "ar" ? `أمر الشراء ${pr.num} من ${pr.suppName} كان متوقعاً ${pr.expected} ولم يُستلم بعد.` : `PO ${pr.num} from ${pr.suppName} expected ${pr.expected} not received.`,
+        timestamp: pr.expected || "",
+        icon: "Clock"
+      });
+    });
+    const pendingLeaves = erp.leaves.filter((l) => l.status === "pending");
+    if (pendingLeaves.length) {
+      list.push({
+        id: "leaves-pending",
+        type: "info",
+        title: currentLang === "ar" ? "طلبات إجازة بانتظار الموافقة" : "Leave requests pending",
+        message: currentLang === "ar" ? `${pendingLeaves.length} طلب: ${pendingLeaves.slice(0, 3).map((l) => l.empName).join("، ")}` : `${pendingLeaves.length} request(s)`,
+        timestamp: currentLang === "ar" ? "الموظفون" : "HR",
+        icon: "Clock"
+      });
+    }
+    const monthNow = todayIso.slice(0, 7);
+    const runNow = erp.payrollRuns.find((r) => r.month === monthNow);
+    if (employees.some((e) => e.active !== false) && parseInt(todayIso.slice(8, 10)) >= 25 && (!runNow || runNow.status !== "paid")) {
+      list.push({
+        id: `payroll-${monthNow}`,
+        type: "warning",
+        title: currentLang === "ar" ? "رواتب الشهر لم تُصرف" : "Payroll not paid",
+        message: currentLang === "ar" ? (!runNow ? `لم يُنشأ مسير رواتب ${monthNow} بعد.` : runNow.status === "draft" ? `مسير رواتب ${monthNow} ما زال مسودة.` : `مسير رواتب ${monthNow} معتمد ولم يُصرف.`) : `Payroll ${monthNow} pending.`,
+        timestamp: monthNow,
+        icon: "CircleDollarSign"
+      });
+    }
+
     // 8. Store / product setup issues — quick sanity checks so nothing slips
     // through unnoticed when a product or the store itself isn't fully configured
     const activeProducts = products.filter((p) => !p.is_deleted);
@@ -959,7 +1015,7 @@ export default function App() {
 
     // 9. Prepend custom sent reports (End of Day & Comprehensive Month reports)
     return [...customReports, ...list];
-  }, [products, debts, suspended, purchases, shifts, settings.currency, settings.storeName, settings.taxRate, currentLang, customReports, currentTime, biz]);
+  }, [products, debts, suspended, purchases, shifts, settings.currency, settings.storeName, settings.taxRate, currentLang, customReports, currentTime, biz, erp, employees]);
 
   const unreadNotificationsCount = useMemo(() => {
     return notifications.filter(n => !seenNotificationIds.includes(n.id)).length;
@@ -1053,6 +1109,7 @@ export default function App() {
       setStockTakes(get("stocktakes", []));
       setAuditLog(get("audit", []));
       setBiz({ ...EMPTY_BIZ, ...get("biz", EMPTY_BIZ) });
+      setErp({ ...EMPTY_ERP, ...get("erp", EMPTY_ERP) });
       
       const savedAccounts = JSON.parse(safeStorage.getItem("accounts") || "{}");
       const accInfo = Object.values(savedAccounts).find((a: any) => a.tenantId === tenantId) as Account | undefined;
@@ -1122,6 +1179,7 @@ export default function App() {
       set("stocktakes", stockTakes);
       set("audit", auditLog);
       set("biz", biz);
+      set("erp", erp);
       set("settings", updatedSettings || settings);
       set("customNavLabels", customNavLabels);
       set("selectedStickers", selectedStickers);
@@ -1135,11 +1193,11 @@ export default function App() {
     if (currentTenant && stateTenantRef.current === currentTenant) {
       saveTenantData(currentTenant);
     }
-  }, [sales, suspended, debts, employees, attendance, suppliers, purchases, transactions, shifts, customReports, customNavLabels, selectedStickers, settings, products, offers, customers, returns, quotes, stockTakes, auditLog, biz]);
+  }, [sales, suspended, debts, employees, attendance, suppliers, purchases, transactions, shifts, customReports, customNavLabels, selectedStickers, settings, products, offers, customers, returns, quotes, stockTakes, auditLog, biz, erp]);
 
   useEffect(() => {
-    setBackupExtras({ returns, quotes, stockTakes, auditLog });
-  }, [returns, quotes, stockTakes, auditLog]);
+    setBackupExtras({ returns, quotes, stockTakes, auditLog, biz, erp });
+  }, [returns, quotes, stockTakes, auditLog, biz, erp]);
 
   // Initial Startup
   useEffect(() => {
@@ -1375,6 +1433,9 @@ export default function App() {
         setQuotes(backup.quotes || []);
         setStockTakes(backup.stockTakes || []);
         setAuditLog(backup.auditLog || []);
+        // older backups predate these two collections: keep what is here instead of wiping it
+        if (backup.biz) setBiz({ ...EMPTY_BIZ, ...backup.biz });
+        if (backup.erp) setErp({ ...EMPTY_ERP, ...backup.erp });
         setProducts(nextProducts);
         setSales(nextSales);
         setSuspended(nextSuspended);
@@ -1417,6 +1478,8 @@ export default function App() {
         set("quotes", backup.quotes || []);
         set("stocktakes", backup.stockTakes || []);
         set("audit", backup.auditLog || []);
+        if (backup.biz) set("biz", { ...EMPTY_BIZ, ...backup.biz });
+        if (backup.erp) set("erp", { ...EMPTY_ERP, ...backup.erp });
         set("settings", nextSettings);
         set("customNavLabels", nextCustomNavLabels);
         set("selectedStickers", nextSelectedStickers);
@@ -1570,6 +1633,8 @@ export default function App() {
 
         // Instant switch setting to reload cleanly
         localStorage.setItem("nx_active_tenant", tenantId);
+        // keep the server session, otherwise a brand-new store cannot sync until it logs in again
+        if (data.token) { try { localStorage.setItem("nx_auth_token", data.token); } catch (_) {} }
         
         // Explicit initial seed variables setup
         const initialSettings: Settings = {
@@ -2222,7 +2287,7 @@ export default function App() {
     currentTenant,
     () => createStoreBackupPayload({ tenantId: currentTenant || "main", products, sales, suspended, debts, employees, attendance, suppliers, purchases, transactions, shifts, customReports, settings, customNavLabels, selectedStickers, offers, customers }),
     (d) => handleRestoreBackup(d, "replace"),
-    [products, sales, suspended, debts, employees, attendance, suppliers, purchases, transactions, shifts, offers, customers, returns, quotes, stockTakes, auditLog, settings]
+    [products, sales, suspended, debts, employees, attendance, suppliers, purchases, transactions, shifts, offers, customers, returns, quotes, stockTakes, auditLog, biz, erp, settings]
   );
 
   const handleSaveProduct = (id: number | null, data: Partial<Product>) => {
@@ -2447,7 +2512,7 @@ export default function App() {
         debtorName: data.suppName,
         amount: balance,
         paid: 0,
-        desc: `رصيد آجرة الشراء للمواد الخام ${data.num}`,
+        desc: `رصيد فاتورة الشراء الآجلة ${data.num}`,
         status: "pending",
         date: new Date().toISOString(),
         payments: []
@@ -2534,34 +2599,148 @@ export default function App() {
       }
     }
 
-    setDebts(
-      debts.map((d) => {
-        if (d.id === id) {
-          const nextPaid = Math.min(d.amount, d.paid + amount);
-          const pays = d.payments || [];
-          return {
-            ...d,
-            paid: nextPaid,
-            status: nextPaid >= d.amount ? "paid" : "partial",
-            payments: [...pays, { amount, date: new Date().toISOString(), note }]
-          };
-        }
-        return d;
+    if (targetDebt.type === "supplier") {
+      // a supplier debt typed in by hand: paying it is money going OUT to the supplier
+      setDebts((prev) => prev.map((d) => {
+        if (d.id !== id) return d;
+        const nextPaid = Math.min(d.amount, d.paid + amount);
+        return { ...d, paid: nextPaid, status: nextPaid >= d.amount ? "paid" : "partial", payments: [...(d.payments || []), { amount, date: new Date().toISOString(), note }] };
+      }));
+      setTransactions((prev) => [...prev, { id: Date.now(), type: "supplier_pay", desc: `[دفعات الموردين] سداد ذمة المورد ${targetDebt.debtorName}${note ? ` (${note})` : ""}`, amount, date: new Date().toISOString().slice(0, 10), paymentMethod: "cash", isBank: false, cashier: settings.cashierName || "" }]);
+      return;
+    }
+
+    setDebts((prev) =>
+      prev.map((d) => {
+        if (d.id !== id) return d;
+        const nextPaid = Math.min(d.amount, d.paid + amount);
+        return { ...d, paid: nextPaid, status: nextPaid >= d.amount ? "paid" : "partial", payments: [...(d.payments || []), { amount, date: new Date().toISOString(), note }] };
       })
     );
 
     // Enter as dynamic cash transaction
-    setTransactions([
-      ...transactions,
+    const activeShiftForDebt = shifts.find((s) => s.isOpen && s.status === "open");
+    setTransactions((prev) => [
+      ...prev,
       {
         id: Date.now(),
         type: "debt_collect",
-        desc: `قسط سداد ذمة المدين المستلم (${targetDebt.type === "customer" ? "ذمة عميل" : "سلفة موظف"}): ${targetDebt.debtorName}`,
+        desc: `قسط سداد ذمة المدين المستلم (${targetDebt.type === "customer" ? "ذمة عميل" : "سلفة موظف"}): ${targetDebt.debtorName}${note ? ` — ${note}` : ""}`,
         amount,
-        date: new Date().toISOString().slice(0, 10)
+        date: new Date().toISOString().slice(0, 10),
+        paymentMethod: "cash",
+        isBank: false,
+        cashier: settings.cashierName || "",
+        shiftId: activeShiftForDebt?.id
       }
     ]);
   };
+
+  /* ---------- Daftra-style ERP: credit sales, installments, purchase orders/returns, stock adjustments, payroll ---------- */
+  const updateErp = (fn: (e: ErpData) => ErpData) => setErp((prev) => fn(prev));
+  const erpActions: ErpActions = {
+    createCreditInvoice: (inv) => {
+      const debtId = Date.now() + 7;
+      const rec = { ...inv, id: Date.now(), debtId };
+      setProducts((prev) => prev.map((p) => {
+        const line = inv.items.find((l) => l.productId === p.id);
+        return line ? applyBranchDelta(p, activeBranchId, -line.qty, !settings.allowNegStock) : p;
+      }));
+      setDebts((prev) => [...prev, { id: debtId, type: "customer", debtorName: inv.customer, phone: inv.phone, amount: inv.total, paid: 0, desc: `فاتورة آجلة ${inv.num}`, dueDate: inv.dueDate, status: "pending", date: new Date(inv.date + "T12:00:00").toISOString(), payments: [] }]);
+      setCustomers((prev) => {
+        const i = prev.findIndex((c) => c.name.trim() === inv.customer.trim() || (!!inv.phone && c.phone === inv.phone));
+        const now = new Date().toISOString();
+        if (i >= 0) return prev.map((c, k) => (k === i ? { ...c, totalOrders: (c.totalOrders || 0) + 1, totalSpent: (c.totalSpent || 0) + inv.total, lastPurchaseDate: now, vatNumber: c.vatNumber || inv.vat } : c));
+        return [...prev, { id: `c${Date.now()}`, name: inv.customer, phone: inv.phone || "", vatNumber: inv.vat, totalOrders: 1, totalSpent: inv.total, lastPurchaseDate: now, firstVisitDate: now, targetForOffers: true }];
+      });
+      updateErp((e) => ({ ...e, creditInvoices: [rec, ...e.creditInvoices] }));
+      logAudit("فاتورة آجلة", `${inv.num} — ${inv.customer} — ${inv.total}`);
+    },
+    cancelCreditInvoice: (id) => {
+      const inv = erp.creditInvoices.find((x) => x.id === id);
+      if (!inv) return;
+      const d = debts.find((x) => x.id === inv.debtId);
+      if (d && d.paid > 0) { alert(currentLang === "ar" ? "لا يمكن إلغاء فاتورة عليها دفعات." : "Invoice has payments."); return; }
+      setProducts((prev) => prev.map((p) => {
+        const line = inv.items.find((l) => l.productId === p.id);
+        return line ? applyBranchDelta(p, activeBranchId, line.qty) : p;
+      }));
+      setDebts((prev) => prev.filter((x) => x.id !== inv.debtId));
+      updateErp((e) => ({ ...e, creditInvoices: e.creditInvoices.map((x) => (x.id === id ? { ...x, cancelled: true } : x)), installmentPlans: e.installmentPlans.filter((p) => p.debtId !== inv.debtId) }));
+      logAudit("إلغاء فاتورة آجلة", inv.num);
+    },
+    payDebt: (debtId, amount, note) => handlePayDebtInstallment(debtId, amount, note),
+    receivePurchaseRequest: (pr, paid) => {
+      const num = `PUR-${pr.num}`;
+      handleSavePurchaseOrder({ suppId: pr.suppId, suppName: pr.suppName, num, total: pr.total, paid, notes: `${currentLang === "ar" ? "من أمر الشراء" : "From PO"} ${pr.num}${pr.notes ? " | " + pr.notes : ""}`, date: new Date().toISOString().slice(0, 10), items: pr.items.map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, cost: l.price })) });
+      const restock = pr.items.map((l) => { const prod = products.find((x) => x.id === l.productId); return prod ? ({ ...prod, qty: l.qty, cost: l.price > 0 ? l.price : prod.cost } as Product) : null; }).filter(Boolean) as Product[];
+      if (restock.length) handleBulkImportProducts(restock, "merge");
+      updateErp((e) => ({ ...e, purchaseRequests: e.purchaseRequests.map((x) => (x.id === pr.id ? { ...x, status: "received", purchaseNum: num } : x)) }));
+      logAudit("استلام أمر شراء", `${pr.num} → ${num}`);
+    },
+    createPurchaseReturn: (r) => {
+      setProducts((prev) => prev.map((p) => {
+        const line = r.items.find((l) => l.productId === p.id);
+        return line ? applyBranchDelta(p, activeBranchId, -line.qty) : p;
+      }));
+      if (r.settle === "cash") {
+        setTransactions((prev) => [...prev, { id: Date.now() + 9, type: "in", desc: `[مرتجع مشتريات] ${r.num} — استرداد من المورد ${r.suppName}`, amount: r.total, date: r.date, paymentMethod: "cash", isBank: false, cashier: settings.cashierName || "" }]);
+      } else {
+        // take the value off what we still owe: the chosen invoice first, then the oldest open ones
+        let left = r.total;
+        const touched: { num: string; amt: number }[] = [];
+        const cut = new Map<number, number>();
+        const order = purchases.filter((p) => p.suppId === r.suppId && p.balance > 0).sort((a, b) => (a.num === r.purchaseNum ? -1 : b.num === r.purchaseNum ? 1 : a.date < b.date ? -1 : 1));
+        for (const p of order) { if (left <= 0) break; const a = Math.min(left, p.balance); cut.set(p.id, a); touched.push({ num: p.num, amt: a }); left -= a; }
+        setPurchases((prev) => prev.map((p) => {
+          const a = cut.get(p.id); if (!a) return p;
+          const balance = Math.max(0, p.balance - a);
+          return { ...p, balance, returned: (p.returned || 0) + a, status: balance <= 0 ? "paid" : "partial" };
+        }));
+        setDebts((prev) => prev.map((d) => {
+          if (d.type !== "supplier" || d.debtorName !== r.suppName) return d;
+          const t = touched.find((x) => (d.desc || "").includes(x.num)); if (!t) return d;
+          const amount = Math.max(d.paid, d.amount - t.amt);
+          return { ...d, amount, status: d.paid >= amount ? "paid" : d.paid > 0 ? "partial" : "pending" };
+        }));
+      }
+      updateErp((e) => ({ ...e, purchaseReturns: [{ ...r, id: Date.now() }, ...e.purchaseReturns] }));
+      logAudit("مرتجع مشتريات", `${r.num} — ${r.suppName} — ${r.total}`);
+    },
+    createStockAdjustment: (a) => {
+      setProducts((prev) => prev.map((p) => (p.id === a.productId ? applyBranchDelta(p, activeBranchId, a.qty) : p)));
+      updateErp((e) => ({ ...e, stockAdjustments: [{ ...a, id: Date.now(), by: actorName }, ...e.stockAdjustments] }));
+      logAudit("تسوية مخزون", `${a.name}: ${a.qty > 0 ? "+" : ""}${a.qty}`);
+    },
+    payPayroll: (runId) => {
+      const run = erp.payrollRuns.find((r) => r.id === runId);
+      if (!run || run.status !== "approved") return;
+      const date = new Date().toISOString().slice(0, 10);
+      const activeShift = shifts.find((s) => s.isOpen && s.status === "open");
+      const txs: CashTransaction[] = run.rows.filter((r) => r.net > 0).map((r, i) => ({ id: Date.now() + i, type: "salary", desc: `[مسير رواتب] ${run.month} — ${r.name}`, amount: r.net, date, paymentMethod: "cash", isBank: false, cashier: settings.cashierName || "", shiftId: activeShift?.id }));
+      setTransactions((prev) => [...prev, ...txs]);
+      // recover salary advances out of the payroll, oldest advance first, with no new cash movement
+      setDebts((prev) => {
+        const next = prev.map((d) => ({ ...d }));
+        for (const row of run.rows) {
+          let left = row.advances;
+          for (const d of next.filter((x) => x.type === "employee" && x.debtorName === row.name && x.status !== "paid").sort((a, b) => (a.date < b.date ? -1 : 1))) {
+            if (left <= 0) break;
+            const a = Math.min(left, d.amount - d.paid); if (a <= 0) continue;
+            d.paid += a; left -= a; d.status = d.paid >= d.amount - 0.004 ? "paid" : "partial";
+            d.payments = [...(d.payments || []), { amount: a, date: new Date().toISOString(), note: `خصم من مسير رواتب ${run.month}` }];
+          }
+        }
+        return next;
+      });
+      updateErp((e) => ({ ...e, payrollRuns: e.payrollRuns.map((r) => (r.id === runId ? { ...r, status: "paid", paidAt: new Date().toISOString() } : r)) }));
+      logAudit("صرف رواتب", `${run.month} — ${run.rows.reduce((a, r) => a + r.net, 0)}`);
+    }
+  };
+  const autoEntries = useMemo(
+    () => buildAutoJournal({ accounts: biz.accounts, sales, returns, purchases, transactions, products, debts, erp }),
+    [biz.accounts, sales, returns, purchases, transactions, products, debts, erp]
+  );
 
   const [saveStatus, setSaveStatus] = useState<"idle" | "saved">("idle");
   const [settingsTab, setSettingsTab] = useState<"business" | "team" | "invoice" | "data">("business");
@@ -3433,8 +3612,35 @@ export default function App() {
           {(activePage === "recipes" || activePage === "production") && (
             <FactoryView page={activePage as any} data={biz} onChange={setBiz} products={products} onProducts={setProducts} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} />
           )}
-          {(activePage === "accounts" || activePage === "journal" || activePage === "trial_balance") && (
-            <AccountingView page={activePage as any} data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} />
+          {["accounts", "journal", "ledger", "trial_balance", "income_statement", "balance_sheet"].includes(activePage) && (
+            <AccountingView page={activePage as any} data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} autoEntries={autoEntries} storeName={settings.storeName} />
+          )}
+          {["credit_invoices", "installments", "aging", "purchase_orders", "purchase_returns", "stock_adjust", "stock_moves", "stock_valuation", "payroll", "leaves"].includes(activePage) && (
+            <ErpView
+              page={activePage as ErpPage}
+              erp={erp}
+              onErp={updateErp}
+              actions={erpActions}
+              products={products}
+              debts={debts}
+              suppliers={suppliers}
+              purchases={purchases}
+              employees={employees}
+              attendance={attendance}
+              sales={sales}
+              returns={returns}
+              stockTakes={stockTakes}
+              customers={customers}
+              currency={settings.currency}
+              taxRate={settings.taxRate}
+              priceIncludesTax={!!settings.priceIncludesTax}
+              allowNegStock={!!settings.allowNegStock}
+              storeName={settings.storeName || ""}
+              vatNum={settings.vatNum}
+              address={settings.address}
+              logoUrl={settings.logoUrl}
+              lang={currentLang}
+            />
           )}
 
           {activePage === "branches" && (

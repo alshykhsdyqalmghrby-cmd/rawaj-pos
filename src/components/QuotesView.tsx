@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Plus, Trash2, X, Search, Printer, MessageCircle, FileSignature, ChevronDown, ChevronUp, Pencil, FileDown, Palette, Check, Briefcase } from "lucide-react";
 import { brandFooterHtml } from "../utils/brand";
 import { printHtmlDocument, renderDocTable, docStylesFor, DOC_TEMPLATES, getDocTemplate, type DocTemplate } from "../utils/printEngine";
-import { downloadHtmlAsPdf, shareOrDownloadPdf } from "../utils/pdfExport";
+import { downloadHtmlAsPdf, shareOrDownloadPdf, safePdfName } from "../utils/pdfExport";
 import { useDocTemplate } from "../utils/docTemplateHook";
 import type { BizData, Quote, QuoteItem, QuoteStatus, Project } from "../utils/bizTypes";
 
@@ -62,12 +62,13 @@ const waPhone = (p?: string) => (p || "").replace(/[^\d]/g, "").replace(/^0/, "9
 // - only QuotesView opts into this layout.
 function quoteExtraStyles(template: DocTemplate): string {
   return `
-  .qd-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding-bottom:14px;}
-  .qd-header-text{text-align:right;}
-  .qd-header h1{margin:0;font-size:22px;font-weight:900;color:${template.accent};}
-  .qd-header-sub{font-size:13px;margin-top:4px;font-weight:800;color:#1e293b;}
-  .qd-logo-wrap{width:72px;height:72px;min-width:72px;display:flex;align-items:center;justify-content:center;}
-  .qd-logo-wrap img{max-width:100%;max-height:100%;object-fit:contain;}
+  .qd-header{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:16px;padding-bottom:10px;}
+  .qd-header-text{text-align:right;flex:1;min-width:0;}
+  .qd-company{font-size:19px;font-weight:900;color:${template.accent};line-height:1.35;}
+  .qd-header-line{font-size:12px;margin-top:3px;font-weight:700;color:#334155;}
+  .qd-logo-wrap{width:90px;height:90px;min-width:90px;max-width:90px;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+  .qd-logo-wrap img{display:block;width:auto;height:auto;max-width:90px;max-height:90px;object-fit:contain;}
+  .qd-title{margin:0 0 12px;font-size:20px;font-weight:900;color:${template.accent};text-align:center;}
   .qd-rule{height:4px;border-radius:2px;background:${template.accent};margin:4px 0 16px;}
   .qd-meta{display:flex;justify-content:space-between;gap:18px;margin-bottom:16px;font-size:12.5px;font-weight:700;color:#334155;}
   .qd-meta>div{flex:1;min-width:0;text-align:right;}
@@ -164,7 +165,8 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
   // gold), so the design is fixed but the color is not.
   const quoteDocHtml = (x: Quote) => {
     const itemCols: string[] = Array.from(new Set(x.items.flatMap((it: QuoteItem) => Object.keys(it.cells))));
-    const columns = [...itemCols.map((c) => ({ label: c, flex: 2 })), { label: ar ? "الكمية" : "Qty", flex: 1, numeric: true }, { label: ar ? "سعر الوحدة" : "Unit price", flex: 1.3, numeric: true }, { label: ar ? "المجموع" : "Total", flex: 1.3, numeric: true }];
+    const colFlex = (c: string, i: number) => (i === 0 || /بيان|وصف|البند/.test(c) ? 4.5 : /\(م\)|طول|عرض|ارتفاع|مقاس/.test(c) ? 1 : 1.6);
+    const columns = [...itemCols.map((c, i) => ({ label: c, flex: colFlex(c, i) })), { label: ar ? "الكمية" : "Qty", flex: 1, numeric: true }, { label: ar ? "سعر الوحدة" : "Unit price", flex: 1.3, numeric: true }, { label: ar ? "المجموع" : "Total", flex: 1.3, numeric: true }];
     const rows = x.items.map((it) => [...itemCols.map((c) => it.cells[c] || ""), String(it.qty), fmt(it.price), fmt(it.qty * it.price)]);
     const subtotal = x.items.reduce((a, it) => a + it.qty * it.price, 0);
     const netAfterDiscount = Math.max(0, subtotal - (x.discount || 0));
@@ -190,22 +192,25 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
 
     const kv = (label: string, value?: string) => value ? `<div class="qd-kv"><b>${label}:</b> ${value}</div>` : "";
 
+    // Letterhead: company name, VAT number and address on the right, a small logo on
+    // their left; the document title sits on its own line under the rule.
     const header = `<div class="qd-header">
-      <div class="qd-header-text"><h1>عرض الاسعار</h1>${officeName ? `<div class="qd-header-sub">${officeName}</div>` : ""}</div>
+      <div class="qd-header-text">
+        ${officeName ? `<div class="qd-company">${officeName}</div>` : ""}
+        ${officeVatNumber ? `<div class="qd-header-line">الرقم الضريبي: ${officeVatNumber}</div>` : ""}
+        ${officeAddress ? `<div class="qd-header-line">${officeAddress}</div>` : ""}
+      </div>
       ${logoUrl ? `<div class="qd-logo-wrap"><img src="${logoUrl}"></div>` : ""}
     </div>
-    <div class="qd-rule"></div>`;
+    <div class="qd-rule"></div>
+    <h1 class="qd-title">عرض الاسعار</h1>`;
 
-    const companyInfo = [
-      kv("الرقم الضريبي", officeVatNumber),
-      kv("العنوان", officeAddress)
-    ].join("");
     const quoteInfo = [
       kv("عرض سعر الى", [x.client, x.location].filter(Boolean).join(" — ")),
       kv("رقم عرض الاسعار", x.no),
       kv("تاريخ عرض الاسعار", x.date)
     ].join("");
-    const meta = `<div class="qd-meta"><div>${companyInfo}</div><div>${quoteInfo}</div></div>`;
+    const meta = `<div class="qd-meta"><div>${quoteInfo}</div></div>`;
 
     const notes = x.notes ? `<div class="doc-notes"><b>${ar ? "ملاحظات" : "Notes"}:</b> ${x.notes}</div>` : "";
 
@@ -221,7 +226,8 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
 
   const printQuote = (x: Quote) => {
     const { body, styles } = quoteDocHtml(x);
-    printHtmlDocument(body, { title: `عرض سعر ${x.no}`, isRtl: true, extraStyles: styles });
+    // the print title becomes the default file name of "Save as PDF": keep it English so WhatsApp shows it correctly
+    printHtmlDocument(body, { title: safePdfName(quoteFileName(x)).replace(/\.pdf$/i, ""), isRtl: true, extraStyles: styles });
   };
 
   // Named after the CUSTOMER, not the app/store, so when the file lands on

@@ -37,7 +37,20 @@ export const PERMISSION_PAGES: { key: string; ar: string; en: string }[] = [
   { key: "patients", ar: "المرضى", en: "Patients" },
   { key: "appointments", ar: "المواعيد", en: "Appointments" },
   { key: "trial_balance", ar: "ميزان المراجعة", en: "Trial balance" },
-  { key: "quotes", ar: "عروض الأسعار", en: "Quotes" }
+  { key: "quotes", ar: "عروض الأسعار", en: "Quotes" },
+  { key: "ledger", ar: "دفتر الأستاذ", en: "General ledger" },
+  { key: "income_statement", ar: "قائمة الدخل", en: "Income statement" },
+  { key: "balance_sheet", ar: "الميزانية العمومية", en: "Balance sheet" },
+  { key: "credit_invoices", ar: "البيع الآجل", en: "Credit invoices" },
+  { key: "installments", ar: "الأقساط", en: "Installments" },
+  { key: "aging", ar: "أعمار الديون", en: "Aging" },
+  { key: "purchase_orders", ar: "أوامر الشراء", en: "Purchase orders" },
+  { key: "purchase_returns", ar: "مرتجع المشتريات", en: "Purchase returns" },
+  { key: "stock_adjust", ar: "تسويات المخزون", en: "Stock adjustments" },
+  { key: "stock_moves", ar: "حركة الأصناف", en: "Stock movements" },
+  { key: "stock_valuation", ar: "تقييم المخزون", en: "Stock valuation" },
+  { key: "payroll", ar: "مسير الرواتب", en: "Payroll" },
+  { key: "leaves", ar: "الإجازات", en: "Leaves" }
 ];
 
 export type AccessRole = "owner" | "manager" | "cashier" | "accountant" | "stock" | "lawyer" | "secretary" | "engineer" | "siteSupervisor" | "doctor" | "clinicReception" | "custom";
@@ -48,8 +61,8 @@ export const ROLE_PRESETS: Record<AccessRole, { ar: string; en: string; pages: s
   owner: { ar: "مالك (كل الصلاحيات)", en: "Owner", pages: ALL },
   manager: { ar: "مدير", en: "Manager", pages: ALL.filter((k) => !["pricing_plans", "settings"].includes(k)) },
   cashier: { ar: "كاشير", en: "Cashier", pages: ["dashboard", "pos", "invoices", "customers", "suspended", "active_shift", "scale", "support"] },
-  accountant: { ar: "محاسب", en: "Accountant", pages: ["dashboard", "invoices", "expenses", "customers", "reports", "insights", "sales_docs", "statement", "audit", "debts", "cashbox", "unified_payments", "suppliers", "accounts", "journal", "trial_balance", "support"] },
-  stock: { ar: "أمين مخزن", en: "Stock keeper", pages: ["dashboard", "inventory", "stocktake", "suppliers", "branches", "scale", "support"] },
+  accountant: { ar: "محاسب", en: "Accountant", pages: ["dashboard", "invoices", "expenses", "customers", "reports", "insights", "sales_docs", "statement", "audit", "debts", "cashbox", "unified_payments", "suppliers", "accounts", "journal", "trial_balance", "ledger", "income_statement", "balance_sheet", "credit_invoices", "installments", "aging", "purchase_orders", "purchase_returns", "stock_valuation", "payroll", "support"] },
+  stock: { ar: "أمين مخزن", en: "Stock keeper", pages: ["dashboard", "inventory", "stocktake", "stock_adjust", "stock_moves", "stock_valuation", "suppliers", "purchase_orders", "purchase_returns", "branches", "scale", "support"] },
   lawyer: { ar: "محامٍ", en: "Lawyer", pages: ["dashboard", "cases", "sessions", "customers", "invoices", "statement", "expenses", "support"] },
   secretary: { ar: "سكرتارية", en: "Secretary", pages: ["dashboard", "cases", "sessions", "customers", "support"] },
   engineer: { ar: "مهندس", en: "Engineer", pages: ["dashboard", "projects", "milestones", "quotes", "customers", "invoices", "statement", "suppliers", "support"] },

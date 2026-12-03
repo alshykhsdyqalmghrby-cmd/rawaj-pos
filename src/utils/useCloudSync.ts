@@ -39,11 +39,15 @@ export function useCloudSync(tenant: string | null, build: () => StoreBackupData
   const applyRef = useRef(apply); applyRef.current = apply;
   const suppressUntil = useRef(0);
   const busy = useRef(false);
+  const loadedAt = useRef(Date.now());
+  const kDirty = `nx_sync_dirty_${tenant}`;
 
   useEffect(() => {
     if (!tenant) return;
     setLocalRev(parseInt(safeStorage.getItem(kRev) || "0", 10) || 0);
-    setAutoState(safeStorage.getItem(kAuto) === "1");
+    // on by default: only an explicit "turn off" keeps a device from syncing
+    setAutoState(safeStorage.getItem(kAuto) !== "0");
+    loadedAt.current = Date.now();
     setLastSync(safeStorage.getItem(kLast));
     setState("idle"); setMessage("");
   }, [tenant]);
@@ -56,7 +60,17 @@ export function useCloudSync(tenant: string | null, build: () => StoreBackupData
       const r = await robustFetch("/api/sync/status");
       if (!r.ok) return;
       const d = await r.json();
-      setRemoteRev(d.rev || 0);
+      const remote = d.rev || 0;
+      setRemoteRev(remote);
+      const local = parseInt(safeStorage.getItem(kRev) || "0", 10) || 0;
+      if (remote > local && safeStorage.getItem(kAuto) !== "0") {
+        const dirty = safeStorage.getItem(kDirty) === "1";
+        const snap = buildRef.current() as any;
+        const emptyHere = !(snap?.products?.length || snap?.sales?.length || snap?.customers?.length || snap?.debts?.length);
+        // newer data from another device: take it, unless this device has its own unsynced work
+        if ((local === 0 && emptyHere) || (local > 0 && !dirty)) void pullRef.current();
+        else { setState("conflict"); setMessage("توجد نسخة أحدث على السحابة من جهاز آخر"); }
+      }
     } catch { /* offline: ignore */ }
   }, [tenant]);
 
@@ -74,7 +88,7 @@ export function useCloudSync(tenant: string | null, build: () => StoreBackupData
       const d = await r.json().catch(() => ({}));
       if (r.status === 409) { setRemoteRev(d.rev || 0); setState("conflict"); setMessage("توجد نسخة أحدث على السحابة من جهاز آخر"); return; }
       if (!r.ok || !d.success) { setState("error"); setMessage(d.error === "Unauthorized" ? "انتهت الجلسة، أعد تسجيل الدخول" : (d.error || "تعذر الرفع")); return; }
-      safeStorage.setItem(kRev, String(d.rev)); setLocalRev(d.rev); setRemoteRev(d.rev);
+      safeStorage.setItem(kRev, String(d.rev)); setLocalRev(d.rev); setRemoteRev(d.rev); safeStorage.setItem(kDirty, "0");
       const now = new Date().toISOString(); safeStorage.setItem(kLast, now); setLastSync(now);
       setState("ok"); setMessage("");
     } catch (e: any) {
@@ -93,7 +107,7 @@ export function useCloudSync(tenant: string | null, build: () => StoreBackupData
       if (!d.data) { setState("idle"); setMessage("لا توجد نسخة على السحابة بعد"); return; }
       suppressUntil.current = Date.now() + 8000;
       applyRef.current(d.data as StoreBackupData);
-      safeStorage.setItem(kRev, String(d.rev)); setLocalRev(d.rev); setRemoteRev(d.rev);
+      safeStorage.setItem(kRev, String(d.rev)); setLocalRev(d.rev); setRemoteRev(d.rev); safeStorage.setItem(kDirty, "0");
       const now = new Date().toISOString(); safeStorage.setItem(kLast, now); setLastSync(now);
       setState("ok");
     } catch (e: any) {
@@ -101,13 +115,17 @@ export function useCloudSync(tenant: string | null, build: () => StoreBackupData
     } finally { busy.current = false; }
   }, [tenant]);
 
+  const pullRef = useRef(pullNow); pullRef.current = pullNow;
   const setAuto = (v: boolean) => { setAutoState(v); safeStorage.setItem(kAuto, v ? "1" : "0"); };
 
   // Auto push 30 s after the last change
   useEffect(() => {
-    if (!tenant || !auto || state === "conflict" || !getAuthToken()) return;
+    if (!tenant) return;
+    // changes right after opening are just the data loading, not the user's edits
+    if (Date.now() >= suppressUntil.current && Date.now() - loadedAt.current > 6000) safeStorage.setItem(kDirty, "1");
+    if (!auto || state === "conflict" || !getAuthToken()) return;
     if (Date.now() < suppressUntil.current) return;
-    const t = setTimeout(() => { void pushNow(false); }, 30000);
+    const t = setTimeout(() => { void pushNow(false); }, 15000);
     return () => clearTimeout(t);
   }, [...dataVersion, auto, tenant]);
 

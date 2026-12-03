@@ -738,7 +738,13 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
       total: finalTotal,
       paid: paidStr,
       notes: finalNotes,
-      date: pDate
+      date: pDate,
+      items: invoiceMode === "items"
+        ? lines.map((l) => {
+            const prod = products.find((x) => x.id === l.productId);
+            return { productId: l.productId, name: prod?.name || "", qty: l.qty, cost: l.cost > 0 ? l.cost : prod?.cost || 0 };
+          })
+        : undefined
     });
 
     // Reset everything

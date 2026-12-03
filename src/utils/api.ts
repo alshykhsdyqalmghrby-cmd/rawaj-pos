@@ -4,16 +4,28 @@ import { safeStorage } from "./storage";
  * Utility to determine the base API URL dynamically and perform robust fetches.
  * Helps the Capacitor mobile app connect to the cloud server instead of trying to reach localhost.
  */
-const BACKENDS = [
-  "https://ais-pre-a7ua22fp53cmur4aqmqyr4-674437895735.europe-west2.run.app",
-  "https://ais-dev-a7ua22fp53cmur4aqmqyr4-674437895735.europe-west2.run.app"
-];
+// The one shared online server (Render). Every device - Windows app, phones, the website -
+// logs in and syncs here, so a store opened on any device shows the same data.
+export const CLOUD_BACKEND = "https://rawaj-pos.onrender.com";
+const BACKENDS = [CLOUD_BACKEND];
+const OLD_BACKENDS = ["a7ua22fp53cmur4aqmqyr4"]; // retired AI Studio preview servers
+
+try {
+  const saved = typeof localStorage !== "undefined" ? localStorage.getItem("nx_working_backend") || "" : "";
+  if (saved && OLD_BACKENDS.some((x) => saved.includes(x))) localStorage.removeItem("nx_working_backend");
+} catch { /* storage unavailable */ }
 
 export const isHybridApp = (): boolean => {
   if (typeof window === "undefined") return false;
 
   // If Capacitor is explicitly defined on the window object, it is definitely a hybrid app!
   if ((window as any).Capacitor) {
+    return true;
+  }
+
+  // The Windows (Electron) app serves its screens from a small server on this computer,
+  // but accounts and synced data must live on the shared online server.
+  if (/Electron/i.test(navigator.userAgent || "")) {
     return true;
   }
 
