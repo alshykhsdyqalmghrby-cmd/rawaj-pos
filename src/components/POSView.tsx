@@ -107,7 +107,8 @@ export const getCategoryColorTheme = (cat: string) => {
 };
 import { Html5Qrcode } from "html5-qrcode";
 import QRCode from "qrcode";
-import { Product, TaxClass, InvoiceItem, Shift, CashTransaction, Sale, normalizeBarcode, SpecialOffer, StoreCustomer } from "../types";
+import { Product, TaxClass, InvoiceItem, Shift, CashTransaction, Sale, normalizeBarcode, SpecialOffer, StoreCustomer, Debt } from "../types";
+import { ControlSettings, DEFAULT_CONTROLS, customerBalance } from "../utils/controls";
 import { TRANSLATIONS, LanguageCode, getTranslatedCategory, getTranslatedCurrency } from "../translations";
 import { generateZatcaBase64TLV } from "./ReceiptModal";
 import { getActiveProductOffer } from "../utils/offers";
@@ -612,7 +613,7 @@ interface POSViewProps {
   onClearInvoice: () => void;
   onSuspendInvoice: (customer: string, disc: number, extra: number, customerVat?: string, customerOrg?: string) => void;
   onPrintPreview: (customer: string, disc: number, extra: number, customerVat?: string, customerOrg?: string, paidAmount?: number, changeAmount?: number) => void;
-  onCheckout: (customer: string, method: string, disc: number, extra: number, customerVat?: string, customerOrg?: string, paidAmount?: number, changeAmount?: number) => void;
+  onCheckout: (customer: string, method: string, disc: number, extra: number, customerVat?: string, customerOrg?: string, paidAmount?: number, changeAmount?: number, opts?: { phone?: string; name?: string; redeemPoints?: number; redeemValue?: number }) => void;
   currency: string;
   priceIncludesTax: boolean;
   defaultTaxRate: number;
@@ -649,6 +650,9 @@ interface POSViewProps {
   offers?: SpecialOffer[];
   customers?: StoreCustomer[];
   onSaveCustomers?: (custs: StoreCustomer[]) => void;
+  controls?: ControlSettings;
+  isEmployee?: boolean;
+  debts?: Debt[];
 }
 
 export const POSView: React.FC<POSViewProps> = ({
@@ -697,7 +701,10 @@ export const POSView: React.FC<POSViewProps> = ({
   customQrTitle = "",
   offers = [],
   customers = [],
-  onSaveCustomers
+  onSaveCustomers,
+  controls = DEFAULT_CONTROLS,
+  isEmployee = false,
+  debts = []
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.ar;
   const translatedCurrency = getTranslatedCurrency(currency, currentLang);
@@ -893,14 +900,23 @@ export const POSView: React.FC<POSViewProps> = ({
     return defaultTaxRate;
   };
 
-  const totals = useMemo(() => {
+  // ---- customer on this invoice: loyalty points and credit balance
+  const phoneDigits = customerPhone.replace(/\D/g, "");
+  const matchedCustomer = useMemo(() => (phoneDigits.length >= 8 ? customers.find((c) => (c.phone || "").replace(/\D/g, "").endsWith(phoneDigits.slice(-8))) : undefined), [customers, phoneDigits]);
+  const [useRedeem, setUseRedeem] = useState(false);
+  useEffect(() => { setUseRedeem(false); }, [phoneDigits]);
+  const maxDisc = isEmployee ? controls.sales.maxEmpDiscount : 100;
+  const custPoints = controls.loyalty.enabled ? Math.max(0, Math.floor(matchedCustomer?.points || 0)) : 0;
+  const canRedeem = custPoints > 0 && custPoints >= controls.loyalty.minRedeem && controls.loyalty.pointValue > 0;
+
+  const calcTotals = (pct: number) => {
     let rawSub = 0;
     let totalTax = 0;
     let totalBefore = 0;
 
     invoice.forEach((item) => {
       const lineTotal = item.price * item.qty;
-      const discPct = Math.min(100, Math.max(0, discountInput));
+      const discPct = Math.min(100, Math.max(0, pct));
       const lineAfterDisc = lineTotal * (1 - discPct / 100);
       const rate = getItemTaxRate(item);
 
@@ -916,7 +932,7 @@ export const POSView: React.FC<POSViewProps> = ({
       }
     });
 
-    const discAmt = rawSub * (discountInput / 100);
+    const discAmt = rawSub * (Math.min(100, Math.max(0, pct)) / 100);
     const finalTotal = priceIncludesTax 
       ? (rawSub - discAmt) + extraInput 
       : totalBefore + totalTax + extraInput;
@@ -926,9 +942,24 @@ export const POSView: React.FC<POSViewProps> = ({
       rawSub,
       discAmt,
       tax: totalTax,
-      total: finalTotal
+      total: Math.round(finalTotal * 100) / 100
     };
-  }, [invoice, discountInput, extraInput, priceIncludesTax, defaultTaxRate, taxClasses]);
+  };
+  // loyalty redemption works as an extra discount %: what the points are worth against the goods total
+  const redeem = useMemo(() => {
+    if (!useRedeem || !canRedeem || invoice.length === 0) return { points: 0, value: 0, pct: 0 };
+    const gross = calcTotals(0).total - extraInput; // goods incl. tax, before any discount
+    const afterManual = gross * (1 - Math.min(100, discountInput) / 100);
+    const value = Math.max(0, Math.min(custPoints * controls.loyalty.pointValue, afterManual));
+    const points = Math.ceil(value / controls.loyalty.pointValue - 1e-9);
+    return { points, value: Math.round(value * 100) / 100, pct: gross > 0 ? (value / gross) * 100 : 0 };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [useRedeem, canRedeem, custPoints, invoice, discountInput, extraInput, priceIncludesTax, defaultTaxRate, taxClasses, controls.loyalty.pointValue]);
+  const effPct = Math.min(100, discountInput + redeem.pct);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const totals = useMemo(() => calcTotals(effPct), [invoice, effPct, extraInput, priceIncludesTax, defaultTaxRate, taxClasses]);
+  const custBalance = useMemo(() => (phoneDigits.length >= 8 || customerName ? customerBalance(debts, customerName.trim(), phoneDigits) : 0), [debts, customerName, phoneDigits]);
+  const creditLimit = (matchedCustomer?.creditLimit || 0) > 0 ? matchedCustomer!.creditLimit! : controls.sales.defaultCreditLimit;
 
   // Generate QR code DataURL for live receipt target
   useEffect(() => {
@@ -970,6 +1001,19 @@ export const POSView: React.FC<POSViewProps> = ({
     }
     if (invoice.length === 0) {
       return;
+    }
+    if (paymentMethod === "credit") {
+      if (phoneDigits.length < 8 || !customerName.trim()) {
+        alert(currentLang === "ar" ? "⚠️ البيع الآجل محتاج اسم العميل ورقم جواله، علشان الدين يتسجّل عليه." : "⚠️ A credit sale needs the customer's name and phone.");
+        setShowCustomer(true);
+        return;
+      }
+      if (creditLimit > 0 && custBalance + totals.total > creditLimit + 0.005) {
+        alert(currentLang === "ar"
+          ? `⛔ تجاوز حد الائتمان!\nحد العميل: ${creditLimit} ${currency}\nعليه حاليًا: ${custBalance} ${currency}\nالفاتورة: ${totals.total} ${currency}\nالمتاح: ${Math.max(0, Math.round((creditLimit - custBalance) * 100) / 100)} ${currency}`
+          : `⛔ Credit limit exceeded (limit ${creditLimit}, owed ${custBalance}, invoice ${totals.total}).`);
+        return;
+      }
     }
     const paidVal = parseFloat(paidAmountInput);
     const paidAmount = isNaN(paidVal) ? undefined : paidVal;
@@ -1018,7 +1062,8 @@ export const POSView: React.FC<POSViewProps> = ({
       onSaveCustomers(updatedList);
     }
 
-    onCheckout(finalCustomer, paymentMethod, discountInput, extraInput, customerVat, customerOrg, paidAmount, changeAmount);
+    onCheckout(finalCustomer, paymentMethod, effPct, extraInput, customerVat, customerOrg, paymentMethod === "credit" ? 0 : paidAmount, paymentMethod === "credit" ? undefined : changeAmount,
+      { phone: customerPhone.trim(), name: customerName.trim(), redeemPoints: redeem.points, redeemValue: redeem.value });
     
     // Reset secondary input fields and re-focus search immediately
     setCustomerName("");
@@ -1034,7 +1079,7 @@ export const POSView: React.FC<POSViewProps> = ({
     setHighlightedIndex(0);
     
     focusSearchInput();
-  }, [activeShift, currentLang, invoice.length, paidAmountInput, totals.total, onCheckout, customerName, customerPhone, customers, onSaveCustomers, paymentMethod, discountInput, extraInput, customerVat, customerOrg, focusSearchInput]);
+  }, [activeShift, currentLang, invoice.length, paidAmountInput, totals.total, onCheckout, customerName, customerPhone, customers, onSaveCustomers, paymentMethod, discountInput, extraInput, customerVat, customerOrg, focusSearchInput, effPct, redeem, phoneDigits, creditLimit, custBalance, currency]);
 
   // Auto-focus search input on initial mount
   useEffect(() => {
@@ -2232,12 +2277,12 @@ export const POSView: React.FC<POSViewProps> = ({
                 setCustomerPhone(e.target.value);
                 setShowCustomerSuggestions(true);
               }}
-              className="w-full bg-bg-input border border-slate-300 pr-8 pl-3 py-1.5 rounded-xl text-[11px] font-bold text-emerald-300 font-mono focus:outline-none focus:border-emerald-500 placeholder-slate-400 text-right"
+              className="w-full bg-bg-input border border-slate-300 pr-8 pl-3 py-1.5 rounded-xl text-[11px] font-bold text-emerald-700 font-mono focus:outline-none focus:border-emerald-500 placeholder-slate-400 text-right"
             />
 
             {/* Quick Autocomplete Suggestions Dropdown */}
             {showCustomerSuggestions && customerSuggestions.length > 0 && (
-              <div className="absolute top-full left-0 right-0 mt-1 bg-[#121824] border border-emerald-500/40 rounded-xl shadow-2xl z-50 overflow-hidden text-right">
+              <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-emerald-500/40 rounded-xl shadow-2xl z-50 overflow-hidden text-right">
                 <div className="p-1.5 bg-emerald-500/10 border-b border-emerald-500/20 text-[9px] text-emerald-400 flex items-center justify-between font-black">
                   <span>⚡ عملاء مسجلين سابقاً (اختر للتعبئة التلقائية)</span>
                   <button 
@@ -2263,7 +2308,7 @@ export const POSView: React.FC<POSViewProps> = ({
                   >
                     <div>
                       <span className="font-extrabold text-slate-800 block">{s.name}</span>
-                      <span className="text-[10px] text-emerald-400 font-mono ltr">{s.phone}</span>
+                      <span className="text-[10px] text-emerald-700 font-mono ltr">{s.phone}</span>
                     </div>
                     <span className="text-[9px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">
                       {s.totalOrders} فواتير
@@ -2296,6 +2341,21 @@ export const POSView: React.FC<POSViewProps> = ({
               />
             </div>
           </div>
+          {(matchedCustomer || custBalance > 0) && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-black" data-cust-info>
+              {controls.loyalty.enabled && matchedCustomer && (
+                <span className="bg-amber-50 text-amber-700 border border-amber-200 rounded-lg px-2 py-1">⭐ {custPoints} {currentLang === "ar" ? "نقطة" : "pts"} = {Math.round(custPoints * controls.loyalty.pointValue * 100) / 100} {currency}</span>
+              )}
+              {canRedeem && invoice.length > 0 && (
+                <button type="button" onClick={() => setUseRedeem(!useRedeem)} className={`rounded-lg px-2 py-1 border cursor-pointer ${useRedeem ? "bg-amber-500 text-white border-amber-500" : "bg-white text-amber-700 border-amber-300"}`}>
+                  {useRedeem ? (currentLang === "ar" ? `✓ استبدال ${redeem.points} نقطة (-${redeem.value})` : `✓ Redeem ${redeem.points} pts`) : (currentLang === "ar" ? "استبدال النقاط" : "Redeem points")}
+                </button>
+              )}
+              {custBalance > 0 && (
+                <span className="bg-red-50 text-red-700 border border-red-200 rounded-lg px-2 py-1">{currentLang === "ar" ? "عليه آجل" : "Owes"}: {custBalance} {currency}{creditLimit > 0 ? ` / ${creditLimit}` : ""}</span>
+              )}
+            </div>
+          )}
         </div>
 
         )}
@@ -2392,8 +2452,8 @@ export const POSView: React.FC<POSViewProps> = ({
 
         {/* Global checkout adjustments & VAT fields */}
         <div className="p-3 border-t border-slate-200 bg-white space-y-2 shrink-0">
-          <div className="grid grid-cols-4 gap-1.5 text-xs">
-            {([["cash", "💵", currentLang === "ar" ? "نقداً" : "Cash"], ["card", "💳", currentLang === "ar" ? "بطاقة" : "Card"], ["transfer", "📱", currentLang === "ar" ? "تحويل" : "Transfer"], ["mixed", "🔀", currentLang === "ar" ? "مختلط" : "Mixed"]] as const).map(([id, ic, label]) => (
+          <div className={`grid ${controls.sales.allowCredit ? "grid-cols-5" : "grid-cols-4"} gap-1.5 text-xs`}>
+            {([["cash", "💵", currentLang === "ar" ? "نقداً" : "Cash"], ["card", "💳", currentLang === "ar" ? "بطاقة" : "Card"], ["transfer", "📱", currentLang === "ar" ? "تحويل" : "Transfer"], ["mixed", "🔀", currentLang === "ar" ? "مختلط" : "Mixed"], ...(controls.sales.allowCredit ? [["credit", "🧾", currentLang === "ar" ? "آجل" : "Credit"]] : [])] as [string, string, string][]).map(([id, ic, label]) => (
               <button key={id} type="button" onClick={() => setPaymentMethod(id)} className={`py-2 rounded-xl border text-[11px] font-black cursor-pointer flex flex-col items-center gap-0.5 transition-colors ${paymentMethod === id ? "bg-teal-600 border-teal-600 text-white" : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
                 <span className="text-sm leading-none">{ic}</span>{label}
               </button>
@@ -2435,7 +2495,7 @@ export const POSView: React.FC<POSViewProps> = ({
             <div className="space-y-2 pt-1">
               <div className="flex gap-2 items-center text-xs justify-between">
                 <span className="text-[10px] text-slate-500 font-bold">{posLocalT.manualDiscount[currentLang]}</span>
-                <input type="number" min={0} max={100} placeholder="0" value={discountInput || ""} onChange={(e) => setDiscountInput(Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)))} className="w-20 bg-white border border-slate-200 px-2 py-1.5 rounded-lg text-xs font-black text-slate-800 text-center focus:outline-none focus:border-teal-500" />
+                <input type="number" min={0} max={maxDisc} placeholder="0" value={discountInput || ""} onChange={(e) => { const v = Math.max(0, parseFloat(e.target.value) || 0); if (v > maxDisc) alert(currentLang === "ar" ? `⚠️ أقصى خصم مسموح لك ${maxDisc}%` : `⚠️ Max discount allowed: ${maxDisc}%`); setDiscountInput(Math.min(maxDisc, v)); }} className="w-20 bg-white border border-slate-200 px-2 py-1.5 rounded-lg text-xs font-black text-slate-800 text-center focus:outline-none focus:border-teal-500" />
               </div>
           <div className="flex gap-2 items-center text-xs justify-between">
             <span className="text-[10px] text-slate-500 font-bold">{posLocalT.extraCharges[currentLang]}</span>

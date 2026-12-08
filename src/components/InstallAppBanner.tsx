@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, X, Share, PlusSquare } from "lucide-react";
+import { canPromptInstall, onInstallChange, promptInstall } from "../utils/installPrompt";
 
 type LangCode = string;
 
@@ -52,12 +53,9 @@ export function InstallAppBanner({ lang }: { lang: LangCode }) {
   const [showIosHelp, setShowIosHelp] = useState(false);
 
   useEffect(() => {
-    const handler = (e: any) => {
-      e.preventDefault();
-      setDeferredPrompt(e);
-    };
-    window.addEventListener("beforeinstallprompt", handler);
-    return () => window.removeEventListener("beforeinstallprompt", handler);
+    const sync = () => setDeferredPrompt(canPromptInstall() ? {} : null);
+    sync();
+    return onInstallChange(sync);
   }, []);
 
   const snooze = () => {
@@ -81,10 +79,9 @@ export function InstallAppBanner({ lang }: { lang: LangCode }) {
       setShowIosHelp(true);
       return;
     }
-    deferredPrompt.prompt();
-    const choice = await deferredPrompt.userChoice.catch(() => null);
+    const ok = await promptInstall();
     setDeferredPrompt(null);
-    if (choice?.outcome === "accepted") snooze();
+    if (ok) snooze();
   };
 
   return (

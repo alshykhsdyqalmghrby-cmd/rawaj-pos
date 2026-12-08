@@ -25,7 +25,7 @@ interface Props {
   activeBranchId?: string;
   initialTab?: Tab;
   onlyTabs?: Tab[];
-  onCreateReturn: (r: Omit<SaleReturn, "id" | "date">) => void;
+  onCreateReturn: (r: Omit<SaleReturn, "id" | "date">) => boolean | void;
   onSaveQuote: (q: Omit<Quote, "id" | "num" | "date" | "status">) => void;
   onDeleteQuote: (id: number) => void;
   onAcceptQuote: (q: Quote) => void;
@@ -92,14 +92,18 @@ export const DocumentsView: React.FC<Props> = (props) => {
   const suggestedRefund = useMemo(() => {
     if (!foundSale) return 0;
     const lines = retLines.reduce((a, l) => a + l.price * l.qty, 0);
-    const ratio = foundSale.sub > 0 ? foundSale.total / foundSale.sub : 1;
+    // what the customer actually paid per 1 of shelf price: covers the invoice discount and tax,
+    // whether shelf prices include tax or not (total/sub alone over-refunds tax-inclusive prices by the VAT)
+    const raw = foundSale.items.reduce((a, it) => a + it.price * it.qty, 0);
+    const goods = (foundSale.total || 0) - (foundSale.extra || 0);
+    const ratio = raw > 0 ? goods / raw : 1;
     return Math.round(lines * ratio * 100) / 100;
   }, [foundSale, retLines]);
   const refund = refundOverride !== "" ? parseFloat(refundOverride) || 0 : suggestedRefund;
 
   const submitReturn = () => {
     if (!foundSale || retLines.length === 0) return;
-    props.onCreateReturn({ saleNum: String(foundSale.num), items: retLines, refund, method: retMethod, reason: retReason, cashier: cashierName });
+    if (props.onCreateReturn({ saleNum: String(foundSale.num), items: retLines, refund, method: retMethod, reason: retReason, cashier: cashierName }) === false) return;
     setInvNum(""); setRetQty({}); setRetReason(""); setRefundOverride("");
     alert(ar ? "✅ تم تسجيل المرتجع وإعادة الكميات للمخزون وقيد المبلغ في الصندوق." : "✅ Return recorded: stock restored and refund booked to the cashbox.");
   };
@@ -453,6 +457,7 @@ export const DocumentsView: React.FC<Props> = (props) => {
 
       {tab === "einvoice" && (
         <Card className="space-y-3">
+          <div className="bg-teal-50 border border-teal-200 rounded-2xl p-3 text-xs font-bold text-teal-800">{ar ? "هذا تصدير XML للاطلاع فقط. الربط الرسمي مع هيئة الزكاة (التوقيع والإرسال والاعتماد) من: النظام ← الفوترة الإلكترونية." : "Preview export only. Official ZATCA integration: System → E-invoicing."}</div>
           <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-100 rounded-xl p-3 leading-relaxed">{ar ? "تصدير بصيغة UBL 2.1 مع رقم تسلسلي (ICV) وسلسلة تجزئة (PIH) ورمز QR. هذا تصدير جاهز للمراجعة وليس اعتماداً أو إرسالاً فعلياً لهيئة الزكاة (ZATCA)؛ الاعتماد الرسمي يحتاج شهادة تسجيل (CSID) من الهيئة." : "UBL 2.1 export with sequence (ICV), previous-hash chain and QR. This is NOT cleared/reported to ZATCA, which requires an authority-issued CSID certificate."}</p>
           {!vatNumber && <p className="text-xs font-bold text-red-700">{ar ? "الرقم الضريبي للمنشأة غير مضبوط في الإعدادات." : "Seller VAT number is not set."}</p>}
           <div className="flex gap-2">

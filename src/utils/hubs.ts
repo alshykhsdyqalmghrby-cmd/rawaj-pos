@@ -10,7 +10,7 @@ export const HUBS: Hub[] = [
   { key: "finance", ar: "المالية", en: "Finance", icon: "expenses", pages: ["expenses", "cashbox", "debts", "credit_invoices", "installments", "aging", "unified_payments"] },
   { key: "hr", ar: "الموظفون", en: "Employees", icon: "employees", pages: ["employees", "payroll", "leaves"] },
   { key: "reports", ar: "التقارير", en: "Reports", icon: "reports", pages: ["reports", "insights", "audit"] },
-  { key: "system", ar: "النظام", en: "System", icon: "settings", pages: ["settings", "support", "pricing_plans"] }
+  { key: "system", ar: "النظام", en: "System", icon: "settings", pages: ["settings", "control_center", "zatca", "support", "pricing_plans"] }
 ];
 
 export const PAGE_LABEL: Record<string, { ar: string; en: string }> = {
@@ -64,7 +64,9 @@ export const PAGE_LABEL: Record<string, { ar: string; en: string }> = {
   stock_moves: { ar: "حركة الأصناف", en: "Stock movements" },
   stock_valuation: { ar: "تقييم المخزون", en: "Valuation" },
   payroll: { ar: "مسير الرواتب", en: "Payroll" },
-  leaves: { ar: "الإجازات", en: "Leaves" }
+  leaves: { ar: "الإجازات", en: "Leaves" },
+  zatca: { ar: "الفوترة الإلكترونية", en: "E-invoicing (ZATCA)" },
+  control_center: { ar: "مركز التحكم", en: "Control center" }
 };
 
 export const hubOf = (page: string): Hub | undefined => HUBS.find((h) => h.pages.includes(page));

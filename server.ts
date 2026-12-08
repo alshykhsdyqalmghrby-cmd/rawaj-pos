@@ -341,7 +341,7 @@ function computeSubscription(acc: any, now = Date.now()) {
 }
 
 function publicAccount(acc: any, extra: Record<string, any> = {}) {
-  const { code, codeHash, trustedDevices, ...rest } = acc || {};
+  const { code, codeHash, envCodeMark, trustedDevices, ...rest } = acc || {};
   const sub = computeSubscription(acc);
   return { ...rest, isSubscribed: sub.isSubscribed, subscriptionStatus: sub.status, tier: sub.tier, ...extra };
 }
@@ -546,8 +546,17 @@ function ensureSuperAdmin() {
     // their own PIN - whether via .env or via the in-app "change PIN" screen - that PIN is
     // left alone on every later startup, so a manual password change is never reset back
     // to the default on the next launch.
-    if (!acc.codeHash) acc.codeHash = hashSecret(code);
-    else if (process.env.SUPER_ADMIN_CODE && !verifySecret(code, acc.codeHash)) acc.codeHash = hashSecret(code);
+    // SUPER_ADMIN_CODE (Render → Environment) is applied once per distinct value: a PIN the
+    // manager later changes inside the app is kept across restarts and redeploys. Before this,
+    // every deploy reset the PIN back to the env value, so the in-app PIN stopped working.
+    if (!acc.codeHash) {
+      acc.codeHash = hashSecret(code);
+      if (process.env.SUPER_ADMIN_CODE) acc.envCodeMark = hashSecret(code);
+    } else if (process.env.SUPER_ADMIN_CODE && (!acc.envCodeMark || !verifySecret(code, acc.envCodeMark))) {
+      acc.codeHash = hashSecret(code);
+      acc.envCodeMark = hashSecret(code);
+      console.log("[SECURITY] Super admin PIN set from SUPER_ADMIN_CODE (new value).");
+    }
     if (process.env.SUPER_ADMIN_EMAIL) acc.email = process.env.SUPER_ADMIN_EMAIL.trim().toLowerCase();
     acc.role = "admin";
     acc.suspended = false;
@@ -755,6 +764,46 @@ async function startServer() {
     if (!tenant) return;
     const rec = readJsonFile<any>(syncFile(tenant), null);
     res.json({ success: true, rev: rec?.rev || 0, updatedAt: rec?.updatedAt || null, deviceId: rec?.deviceId || null });
+  });
+
+  /* ---------- ZATCA (Fatoora) relay ----------
+   * Browsers cannot call ZATCA directly (no CORS), so signed invoices and onboarding requests
+   * are relayed here. Nothing is signed or stored on this server: the private key never leaves
+   * the device that is registered as the EGS unit. Only ZATCA's documented endpoints pass. */
+  const ZATCA_HOSTS: Record<string, string> = {
+    sandbox: "https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal",
+    simulation: "https://gw-fatoora.zatca.gov.sa/e-invoicing/simulation",
+    production: "https://gw-fatoora.zatca.gov.sa/e-invoicing/core"
+  };
+  if (process.env.ZATCA_TEST_BASE) {
+    // local test double only (never set on Render): every environment goes to it
+    for (const k of Object.keys(ZATCA_HOSTS)) ZATCA_HOSTS[k] = `${process.env.ZATCA_TEST_BASE}/${k}`;
+  }
+  const ZATCA_PATHS = new Set(["compliance", "compliance/invoices", "production/csids", "invoices/reporting/single", "invoices/clearance/single"]);
+  app.post(/^\/api\/zatca\/(sandbox|simulation|production)\/([a-z/]+)$/, rateLimit("zatca", 600, 10 * 60 * 1000), express.json({ limit: "5mb" }), async (req: Request, res: Response) => {
+    const tenant = syncAuth(req, res);
+    if (!tenant) return;
+    const env = String((req.params as any)[0]);
+    const path = String((req.params as any)[1]);
+    if (!ZATCA_PATHS.has(path)) return void res.status(404).json({ success: false, error: "Unknown ZATCA endpoint" });
+    const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json", "Accept-Version": "V2", "Accept-Language": "en" };
+    const pick = (h: string) => { const v = req.headers[h.toLowerCase()]; return typeof v === "string" ? v : undefined; };
+    const otp = pick("x-zatca-otp"); if (otp) headers.OTP = otp.replace(/\D/g, "").slice(0, 10);
+    const auth = pick("x-zatca-auth"); if (auth) headers.Authorization = auth.startsWith("Basic ") ? auth : `Basic ${auth}`;
+    const cs = pick("x-zatca-clearance"); if (cs === "0" || cs === "1") headers["Clearance-Status"] = cs;
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 45000);
+    try {
+      const r = await fetch(`${ZATCA_HOSTS[env]}/${path}`, { method: "POST", headers, body: JSON.stringify(req.body || {}), signal: ac.signal });
+      const text = await r.text();
+      let body: any = text;
+      try { body = JSON.parse(text); } catch { /* ZATCA sometimes answers in plain text */ }
+      res.status(200).json({ success: r.ok, status: r.status, body });
+    } catch (err: any) {
+      res.status(200).json({ success: false, status: 0, body: { error: err?.name === "AbortError" ? "ZATCA did not answer in time" : String(err?.message || err) } });
+    } finally {
+      clearTimeout(timer);
+    }
   });
 
   app.get("/api/sync/pull", rateLimit("sync-pull", 30, 10 * 60 * 1000), (req: Request, res: Response) => {
@@ -1237,6 +1286,15 @@ async function startServer() {
     res.json({ success: true, account: publicAccount(acc, { token }), token });
   });
 
+  // cheap endpoint the login screen calls to wake the server (Render sleeps / restarts on deploy)
+  // download links shown on the login screen's "تحميل التطبيق" window (set on Render → Environment)
+  app.get("/api/app-links", (_req: Request, res: Response) => {
+    const ok = (u?: string) => (u && /^https:\/\//i.test(u.trim()) ? u.trim() : "");
+    res.json({ windows: ok(process.env.DOWNLOAD_WINDOWS_URL), android: ok(process.env.DOWNLOAD_ANDROID_URL), ios: ok(process.env.DOWNLOAD_IOS_URL) });
+  });
+
+  app.get("/api/ping", (_req: Request, res: Response) => { res.json({ ok: true, t: Date.now() }); });
+
   app.post("/api/auth/sync", rateLimit("sync", 120, 10 * 60 * 1000), (req: Request, res: Response) => {
     try {
       const { tenantId } = req.body || {};
@@ -1280,7 +1338,7 @@ async function startServer() {
   app.get("/api/auth/all-accounts", requireAdmin, listAccountsHandler);
   app.post("/api/auth/all-accounts", requireAdmin, listAccountsHandler);
 
-  const BLOCKED_ACCOUNT_FIELDS = new Set(["__proto__", "constructor", "prototype", "code", "codeHash", "role", "trustedDevices"]);
+  const BLOCKED_ACCOUNT_FIELDS = new Set(["envCodeMark", "__proto__", "constructor", "prototype", "code", "codeHash", "role", "trustedDevices"]);
 
   app.post("/api/auth/update-accounts", requireAdmin, (req: Request, res: Response) => {
     try {

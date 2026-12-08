@@ -21,6 +21,8 @@ export interface CreditInvoice {
   debtId: number;
   notes?: string;
   cancelled?: boolean;
+  zatca?: { id: string; qr: string; profile: "simplified" | "standard" };
+  buyer?: { street?: string; building?: string; district?: string; city?: string; postal?: string };
 }
 
 export interface InstallmentRow { n: number; due: string; amount: number; paid: number; paidDate?: string }

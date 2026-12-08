@@ -3,6 +3,7 @@ import { Plus, Trash2, Printer, Download, Check, X, Wallet, Search, AlertTriangl
 import type { Product, Debt, Supplier, PurchaseOrder, Employee, AttendanceLog, Sale, SaleReturn, StoreCustomer, StockTake } from "../types";
 import type { ErpData, DocLine, CreditInvoice, InstallmentPlan, PurchaseRequest, PurchaseReturn, StockAdjustment, AdjReason, PayrollRun, PayrollRow, LeaveRequest, LeaveType } from "../utils/erpTypes";
 import { ADJ_REASON_AR, LEAVE_AR } from "../utils/erpTypes";
+import QRCode from "qrcode";
 
 export type ErpPage = "credit_invoices" | "installments" | "aging" | "purchase_orders" | "purchase_returns" | "stock_adjust" | "stock_moves" | "stock_valuation" | "payroll" | "leaves";
 
@@ -144,7 +145,7 @@ export const ErpView: React.FC<Props> = (props) => {
   const header = (title: string) => `<div class="hd"><div><div class="big">${esc(storeName)}</div><div class="muted">${esc(address || "")}${vatNum ? ` — الرقم الضريبي: ${esc(vatNum)}` : ""}</div></div>${logoUrl ? `<img src="${logoUrl}"/>` : ""}</div><h2 style="margin:4px 0">${esc(title)}</h2>`;
 
   /* ======================= credit invoices ======================= */
-  const [ci, setCi] = useState({ customer: "", phone: "", vat: "", date: today(), due: addDays(today(), 30), discount: 0, tax: taxRate, notes: "" });
+  const [ci, setCi] = useState({ customer: "", phone: "", vat: "", date: today(), due: addDays(today(), 30), discount: 0, tax: taxRate, notes: "", street: "", building: "", district: "", city: "", postal: "" });
   const [ciLines, setCiLines] = useState<DocLine[]>([]);
   const [ciErr, setCiErr] = useState("");
   const [ciFilter, setCiFilter] = useState<"all" | "open" | "overdue" | "paid">("open");
@@ -163,7 +164,7 @@ export const ErpView: React.FC<Props> = (props) => {
       if (short) return setCiErr(ar ? `الكمية المطلوبة من «${short.name}» أكبر من المتوفر` : `Not enough stock: ${short.name}`);
     }
     if (ci.due < ci.date) return setCiErr(ar ? "تاريخ الاستحقاق قبل تاريخ الفاتورة" : "Due date before invoice date");
-    actions.createCreditInvoice({ num: nextNum("CR", erp.creditInvoices), customer: ci.customer.trim(), phone: ci.phone.trim(), vat: ci.vat.trim(), date: ci.date, dueDate: ci.due, items: ok, discount: ci.discount || 0, taxRate: ci.tax || 0, ...ciCalc, notes: ci.notes.trim() });
+    actions.createCreditInvoice({ num: nextNum("CR", erp.creditInvoices), customer: ci.customer.trim(), phone: ci.phone.trim(), vat: ci.vat.trim(), date: ci.date, dueDate: ci.due, items: ok, discount: ci.discount || 0, taxRate: ci.tax || 0, ...ciCalc, notes: ci.notes.trim(), buyer: ci.vat ? { street: ci.street.trim(), building: ci.building, district: ci.district.trim(), city: ci.city.trim(), postal: ci.postal } : undefined });
     setCiLines([]); setCi({ ...ci, customer: "", phone: "", vat: "", discount: 0, notes: "" }); setCiErr("");
   };
   const ciStatus = (inv: CreditInvoice) => {
@@ -173,10 +174,11 @@ export const ErpView: React.FC<Props> = (props) => {
     if (inv.dueDate < today()) return { key: "overdue", label: ar ? `متأخرة ${daysBetween(inv.dueDate, today())} يوم` : "Overdue", tone: "red" as const, paid, rem };
     return { key: "open", label: paid > 0 ? (ar ? "مدفوعة جزئياً" : "Partial") : (ar ? "غير مدفوعة" : "Unpaid"), tone: paid > 0 ? "amber" as const : "blue" as const, paid, rem };
   };
-  const printInvoice = (inv: CreditInvoice) => {
+  const printInvoice = async (inv: CreditInvoice) => {
     const st = ciStatus(inv);
+    const qrImg = inv.zatca?.qr ? await QRCode.toDataURL(inv.zatca.qr, { width: 220, margin: 1, errorCorrectionLevel: "M" }).catch(() => "") : "";
     const rows = inv.items.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.name)}</td><td>${l.qty}</td><td>${fmt(l.price)}</td><td>${fmt(l.qty * l.price)}</td></tr>`).join("");
-    printHtml(inv.num, `${header(`فاتورة ضريبية — بيع آجل ${inv.num}`)}
+    printHtml(inv.num, `${header(`${inv.zatca?.profile === "simplified" ? "فاتورة ضريبية مبسطة" : "فاتورة ضريبية"} — بيع آجل ${inv.num}`)}${qrImg ? `<img src="${qrImg}" style="position:absolute;top:18mm;left:14mm;width:30mm;height:30mm"/>` : ""}
       <table><tr><td>العميل: <b>${esc(inv.customer)}</b>${inv.phone ? ` — ${esc(inv.phone)}` : ""}${inv.vat ? `<br/>الرقم الضريبي: ${esc(inv.vat)}` : ""}</td><td>تاريخ الفاتورة: ${inv.date}<br/>تاريخ الاستحقاق: <b>${inv.dueDate}</b></td></tr></table>
       <table><thead><tr><th>#</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>
       <table class="tot"><tr><td>الخصم</td><td>${fmt(inv.discount)}</td></tr><tr><td>الإجمالي قبل الضريبة</td><td>${fmt(inv.sub)}</td></tr><tr><td>ضريبة القيمة المضافة ${inv.taxRate}%</td><td>${fmt(inv.tax)}</td></tr><tr><td>الإجمالي شامل الضريبة</td><td>${fmt(inv.total)} ${esc(cur)}</td></tr><tr><td>المدفوع</td><td>${fmt(st.paid)}</td></tr><tr><td>المتبقي</td><td>${fmt(st.rem)} ${esc(cur)}</td></tr></table>
@@ -401,13 +403,23 @@ export const ErpView: React.FC<Props> = (props) => {
         <div className={`${card} p-4 space-y-2.5`}>
           <h3 className="font-black text-sm text-slate-800">{ar ? "فاتورة آجلة جديدة" : "New credit invoice"}</h3>
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-2">
-            <input className={inp} list="erp-customers" placeholder={ar ? "اسم العميل" : "Customer"} value={ci.customer} onChange={(e) => { const c = customers.find((x) => x.name === e.target.value); setCi({ ...ci, customer: e.target.value, phone: c?.phone || ci.phone, vat: c?.vatNumber || ci.vat }); }} />
+            <input className={inp} list="erp-customers" placeholder={ar ? "اسم العميل" : "Customer"} value={ci.customer} onChange={(e) => { const c = customers.find((x) => x.name === e.target.value); setCi({ ...ci, customer: e.target.value, phone: c?.phone || ci.phone, vat: c?.vatNumber || ci.vat, street: c?.street || ci.street, building: c?.building || ci.building, district: c?.district || ci.district, city: c?.city || ci.city, postal: c?.postal || ci.postal }); }} />
             <datalist id="erp-customers">{customers.map((c) => <option key={c.id} value={c.name} />)}</datalist>
             <input className={inp} placeholder={ar ? "الجوال" : "Phone"} value={ci.phone} onChange={(e) => setCi({ ...ci, phone: e.target.value })} />
             <input className={inp} placeholder={ar ? "الرقم الضريبي للعميل" : "Customer VAT"} value={ci.vat} onChange={(e) => setCi({ ...ci, vat: e.target.value })} />
             <label className="text-[10px] font-black text-slate-500">{ar ? "التاريخ" : "Date"}<input className={inp} type="date" value={ci.date} onChange={(e) => setCi({ ...ci, date: e.target.value })} /></label>
             <label className="text-[10px] font-black text-slate-500">{ar ? "الاستحقاق" : "Due"}<input className={inp} type="date" value={ci.due} onChange={(e) => setCi({ ...ci, due: e.target.value })} /></label>
           </div>
+          {!!ci.vat && (
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 bg-slate-50 rounded-xl p-2">
+              <div className="col-span-full text-[10px] font-black text-slate-500">{ar ? "العنوان الوطني للعميل — لازم للفاتورة الضريبية (B2B) عند تفعيل الفوترة الإلكترونية" : "Buyer national address"}</div>
+              <input className={inp} placeholder={ar ? "الشارع" : "Street"} value={ci.street} onChange={(e) => setCi({ ...ci, street: e.target.value })} />
+              <input className={inp} placeholder={ar ? "رقم المبنى" : "Building"} inputMode="numeric" maxLength={4} value={ci.building} onChange={(e) => setCi({ ...ci, building: e.target.value.replace(/\D/g, "") })} />
+              <input className={inp} placeholder={ar ? "الحي" : "District"} value={ci.district} onChange={(e) => setCi({ ...ci, district: e.target.value })} />
+              <input className={inp} placeholder={ar ? "المدينة" : "City"} value={ci.city} onChange={(e) => setCi({ ...ci, city: e.target.value })} />
+              <input className={inp} placeholder={ar ? "الرمز البريدي" : "Postal"} inputMode="numeric" maxLength={5} value={ci.postal} onChange={(e) => setCi({ ...ci, postal: e.target.value.replace(/\D/g, "") })} />
+            </div>
+          )}
           <div className="flex flex-wrap gap-1.5">{[0, 15, 30, 60, 90].map((n) => <button key={n} type="button" onClick={() => setCi({ ...ci, due: addDays(ci.date, n) })} className="text-[10px] font-black bg-slate-100 rounded-lg px-2 py-1 cursor-pointer">{n === 0 ? (ar ? "نفس اليوم" : "Same day") : `${n} ${ar ? "يوم" : "days"}`}</button>)}</div>
           <LinesEditor products={products} lines={ciLines} onChange={setCiLines} priceField="price" ar={ar} />
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 items-end">

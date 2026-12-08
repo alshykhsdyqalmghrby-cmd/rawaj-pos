@@ -67,6 +67,13 @@ export interface StoreCustomer {
   email?: string;
   vatNumber?: string;
   orgName?: string;
+  // national address: needed for standard (B2B) tax invoices
+  legalName?: string;
+  street?: string;
+  building?: string;
+  district?: string;
+  city?: string;
+  postal?: string;
   totalOrders: number;
   totalSpent: number;
   lastPurchaseDate: string;
@@ -74,6 +81,8 @@ export interface StoreCustomer {
   targetForOffers: boolean;
   notes?: string;
   tags?: string[];
+  creditLimit?: number; // highest open balance allowed on credit (آجل) sales; 0/empty = store default
+  points?: number; // loyalty points balance
 }
 
 export interface InvoiceItem {
@@ -111,6 +120,11 @@ export interface Sale {
   paidAmount?: number; // Customer's paid amount
   changeAmount?: number; // Change amount returned
   shiftId?: number; // Linked shift ID
+  zatca?: { id: string; uuid: string; qr: string; profile: "simplified" | "standard" }; // signed e-invoice (Phase 2)
+  customerPhone?: string;
+  pointsEarned?: number;
+  pointsRedeemed?: number;
+  redeemValue?: number; // part of disc that came from loyalty points
 }
 
 export interface SuspendedInvoice {
@@ -252,6 +266,7 @@ export interface Settings {
   storeName: string;
   vatNum: string;
   crNumber?: string; // Commercial registration number (س.ت) shown on detailed/factory invoices
+  zatca?: import("./zatca/egs").ZatcaSettings; // e-invoicing (Fatoora) Phase 2
   cashierName: string;
   address: string;
   lowStockAlert: number;
@@ -293,6 +308,7 @@ export interface Settings {
   quoteColumns?: string[]; // custom BOQ-style columns for construction/engineering price quotes
   businessSpecialty?: string; // owner-editable display label (e.g. "الألمنيوم والشتر") shown instead of the generic, locked activity name
   invoiceTermsAr?: string[]; // numbered return/terms lines printed on the detailed A4 invoice
+  controls?: Partial<import("./utils/controls").ControlSettings>; // owner switches per section (مركز التحكم)
 }
 
 export interface Account {
@@ -365,6 +381,7 @@ export interface StoreBackupData {
   stockTakes?: StockTake[];
   auditLog?: AuditEntry[];
   biz?: any; // industry modules + chart of accounts / journal (BizData)
+  einvoices?: any[]; // ZATCA e-invoice records (status, hash, QR); XML files stay on the issuing device
   erp?: any; // credit invoices, installments, purchase orders/returns, stock adjustments, payroll, leaves (ErpData)
   settings: Settings;
   customNavLabels?: Record<string, { icon: string; name: string }>;

@@ -28,7 +28,7 @@ import {
 import { safeStorage } from "./storage";
 
 /** Collections that live outside the original backup call sites; kept current by App so every backup includes them. */
-let backupExtras: { returns: SaleReturn[]; quotes: Quote[]; stockTakes: StockTake[]; auditLog: AuditEntry[]; biz?: any; erp?: any } = { returns: [], quotes: [], stockTakes: [], auditLog: [] };
+let backupExtras: { returns: SaleReturn[]; quotes: Quote[]; stockTakes: StockTake[]; auditLog: AuditEntry[]; biz?: any; erp?: any; einvoices?: any[] } = { returns: [], quotes: [], stockTakes: [], auditLog: [] };
 export function setBackupExtras(extras: typeof backupExtras): void {
   backupExtras = extras;
 }
@@ -77,6 +77,7 @@ export function createStoreBackupPayload(params: {
     auditLog: backupExtras.auditLog,
     biz: backupExtras.biz,
     erp: backupExtras.erp,
+    einvoices: backupExtras.einvoices,
     settings: params.settings,
     customNavLabels: params.customNavLabels || {},
     selectedStickers: params.selectedStickers || []
@@ -97,6 +98,7 @@ export function downloadBackupJsonFile(backupData: StoreBackupData, filenamePref
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 2000);
+    try { localStorage.setItem(`nx_last_backup_${localStorage.getItem("nx_active_tenant") || ""}`, new Date().toISOString()); } catch { /* private mode */ }
   } catch (err) {
     console.error("Failed to download backup file:", err);
     throw err;
@@ -275,4 +277,13 @@ export function deleteLocalSnapshot(tenantId: string, snapshotId: string): Store
   } catch {
     return [];
   }
+}
+
+/** most recent backup on this device: a downloaded file or a local snapshot */
+export function lastBackupAt(tenantId: string): string | null {
+  let best: string | null = null;
+  try { best = localStorage.getItem(`nx_last_backup_${tenantId}`); } catch { /* ignore */ }
+  const snap = getLocalSnapshots(tenantId)[0]?.timestamp;
+  if (snap && (!best || snap > best)) best = snap;
+  return best;
 }

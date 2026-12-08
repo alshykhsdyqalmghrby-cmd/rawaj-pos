@@ -50,7 +50,9 @@ export const PERMISSION_PAGES: { key: string; ar: string; en: string }[] = [
   { key: "stock_moves", ar: "حركة الأصناف", en: "Stock movements" },
   { key: "stock_valuation", ar: "تقييم المخزون", en: "Stock valuation" },
   { key: "payroll", ar: "مسير الرواتب", en: "Payroll" },
-  { key: "leaves", ar: "الإجازات", en: "Leaves" }
+  { key: "leaves", ar: "الإجازات", en: "Leaves" },
+  { key: "zatca", ar: "الفوترة الإلكترونية (هيئة الزكاة)", en: "E-invoicing (ZATCA)" },
+  { key: "control_center", ar: "مركز التحكم (تشغيل الأقسام والفحص)", en: "Control center" }
 ];
 
 export type AccessRole = "owner" | "manager" | "cashier" | "accountant" | "stock" | "lawyer" | "secretary" | "engineer" | "siteSupervisor" | "doctor" | "clinicReception" | "custom";

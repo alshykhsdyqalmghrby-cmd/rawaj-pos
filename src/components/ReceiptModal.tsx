@@ -470,6 +470,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     if (clean === "card" || clean === "شبكة مدى" || clean === "شبكة/مدى" || clean === "مدى") return t.card;
     if (clean === "transfer" || clean === "تحويل" || clean === "تحويل بنكي") return t.transfer;
     if (clean === "mixed" || clean === "مختلط") return t.mixed;
+    if (clean === "credit" || clean === "آجل") return currentLang === "ar" ? "آجل" : "Credit";
     if (clean === "معاينة" || clean === "draft") return t.draftPreview;
     return method; // Fallback
   };
@@ -483,14 +484,14 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       const totalText = sale.total.toFixed(2);
       const taxText = sale.tax.toFixed(2);
 
-      // Generate ZATCA cryptographic TLV Base64
-      const tlvBase64 = generateZatcaBase64TLV(seller, vat, isoTime, totalText, taxText);
+      // Phase 2: a signed e-invoice carries its own QR (hash + signature); nothing may replace it
+      const tlvBase64 = sale.zatca?.qr || generateZatcaBase64TLV(seller, vat, isoTime, totalText, taxText);
       
       // Determine QR Code Data source based on user store settings
-      if (qrCodeType === "custom_image" && customQrImage) {
+      if (!sale.zatca && qrCodeType === "custom_image" && customQrImage) {
         setQrUrl(customQrImage);
         setRawQrData(customQrImage);
-      } else if (qrCodeType === "custom_link" && customQrUrl) {
+      } else if (!sale.zatca && qrCodeType === "custom_link" && customQrUrl) {
         setRawQrData(customQrUrl);
         // Generate high quality local DataURL using qrcode library for 100% offline & instant print
         QRCode.toDataURL(customQrUrl, {
@@ -793,6 +794,12 @@ Thank you for your visit! ❤️`;
                 <span className="text-neutral-500 font-semibold">{t.paymentMethod}</span>
                 <span className="font-bold text-teal-700">{getTranslatedMethodValue(sale.method)}</span>
               </div>
+              {(sale.pointsEarned || sale.pointsRedeemed) ? (
+                <div className="flex justify-between items-center py-0.5 leading-relaxed">
+                  <span className="text-neutral-500 font-semibold">{currentLang === "ar" ? "نقاط الولاء" : "Loyalty points"}</span>
+                  <span className="font-bold text-[#0d2e27]">{[sale.pointsEarned ? `+${sale.pointsEarned}` : "", sale.pointsRedeemed ? `-${sale.pointsRedeemed} (${sale.redeemValue})` : ""].filter(Boolean).join("  ")}</span>
+                </div>
+              ) : null}
               <div className="flex justify-between items-center py-0.5 leading-relaxed">
                 <span className="text-neutral-500 font-semibold">{t.sellerVat}</span>
                 <span className="font-mono font-bold text-[#0d2e27]">{vatNum}</span>

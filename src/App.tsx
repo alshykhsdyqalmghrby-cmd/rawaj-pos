@@ -77,7 +77,7 @@ import { DEFAULT_TAX_CLASSES } from "./data";
 import { TRANSLATIONS, LanguageCode } from "./translations";
 import { ARAB_COUNTRIES, GLOBAL_COUNTRIES, CountryConfig, getCountryLanguage } from "./countries";
 import { CountrySelectorModal } from "./components/CountrySelectorModal";
-import { getBaseApiUrl, robustFetch, getDeviceId } from "./utils/api";
+import { getBaseApiUrl, robustFetch, getDeviceId, getAuthToken } from "./utils/api";
 import { safeStorage } from "./utils/storage";
 import { createStoreBackupPayload, downloadBackupJsonFile, setBackupExtras } from "./utils/backupManager";
 import { DocumentsView } from "./components/DocumentsView";
@@ -98,6 +98,8 @@ import type { ErpPage, ErpActions } from "./components/ErpView";
 import { EMPTY_ERP } from "./utils/erpTypes";
 import type { ErpData } from "./utils/erpTypes";
 import { buildAutoJournal } from "./utils/autoJournal";
+import * as EGS from "./zatca/egs";
+import { ZatcaView } from "./components/ZatcaView";
 import { DashboardView } from "./components/DashboardView";
 import { InvoicesView } from "./components/InvoicesView";
 import { CustomersView } from "./components/CustomersView";
@@ -105,7 +107,11 @@ import { ExpensesView } from "./components/ExpensesView";
 import { BranchesView } from "./components/BranchesView";
 import { useCloudSync } from "./utils/useCloudSync";
 import { MAIN_BRANCH_ID, applyBranchDelta, transferStock, setBranchCount, branchStock } from "./utils/branches";
-import { employeePages, canAccess } from "./utils/permissions";
+import { employeePages, canAccess, PERMISSION_PAGES } from "./utils/permissions";
+import { controlsOf, pageEnabled, customerBalance, r2 } from "./utils/controls";
+import { ControlCenterView } from "./components/ControlCenterView";
+import { lastBackupAt, saveLocalSnapshot } from "./utils/backupManager";
+import type { HealthData } from "./utils/healthCheck";
 import type { SaleReturn, Quote, StockTake, AuditEntry } from "./types";
 import { GLOBAL_TIMEZONES, formatStoreDateTime, formatStoreDateOnly, formatStoreTimeOnly } from "./utils/dateTimeHelper";
 import { STORE_LOGO_PRESETS, getStoreLogoPresetById } from "./utils/storeLogos";
@@ -252,6 +258,7 @@ export default function App() {
   const [accounts, setAccounts] = useState<Record<string, Account>>({});
   const [currentTenant, setCurrentTenant] = useState<string | null>(null);
   const stateTenantRef = useRef<string | null>(null);
+  const accountsDeniedRef = useRef(false);
 
   const activeAccount = useMemo(() => {
     if (!currentTenant) return null;
@@ -365,6 +372,7 @@ export default function App() {
   const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
   const [biz, setBiz] = useState<BizData>(EMPTY_BIZ);
   const [erp, setErp] = useState<ErpData>(EMPTY_ERP);
+  const [einvoices, setEinvoices] = useState<EGS.EInvoice[]>([]);
   const [settings, setSettings] = useState<Settings>({
     taxRate: 15,
     storeName: "متجري",
@@ -377,6 +385,7 @@ export default function App() {
     currency: "ر.س",
     priceIncludesTax: true,
   });
+  const controls = useMemo(() => controlsOf(settings), [settings.controls, settings.lowStockAlert]);
 
   // Sidebar customizations
   const [customNavLabels, setCustomNavLabels] = useState<Record<string, { icon: string; name: string }>>({});
@@ -773,7 +782,7 @@ export default function App() {
     const list: AppNotification[] = [];
 
     // 1. Low Stock Products
-    const lowStockProds = products.filter(p => !p.is_deleted && p.qty <= (p.minQty !== undefined && p.minQty !== null && !isNaN(p.minQty) ? p.minQty : 5));
+    const lowStockProds = !controls.notify.lowStock ? [] : products.filter(p => !p.is_deleted && p.qty <= (p.minQty !== undefined && p.minQty !== null && !isNaN(p.minQty) ? p.minQty : controls.stock.lowStockDefault));
     lowStockProds.forEach(p => {
       list.push({
         id: `low-stock-${p.id}`,
@@ -791,7 +800,7 @@ export default function App() {
     const todayStr = new Date().toISOString().split("T")[0];
     const todayTime = new Date(todayStr).getTime();
     products.forEach(p => {
-      if (!p.is_deleted && p.expiryDate) {
+      if (controls.notify.expiry && !p.is_deleted && p.expiryDate) {
         const expTime = new Date(p.expiryDate).getTime();
         const diffDays = Math.ceil((expTime - todayTime) / (1000 * 60 * 60 * 24));
         if (diffDays <= 0) {
@@ -803,7 +812,7 @@ export default function App() {
             timestamp: currentLang === "ar" ? "تاريخ انتهاء متجاوز" : "Expired date",
             icon: "AlertTriangle"
           });
-        } else if (diffDays <= (p.alertBeforeDays || 30)) {
+        } else if (diffDays <= (p.alertBeforeDays || controls.stock.expiryDays)) {
           list.push({
             id: `expiry-warning-${p.id}`,
             type: "warning",
@@ -817,7 +826,7 @@ export default function App() {
     });
 
     // 3. Debts Overdue
-    const activeDebts = debts.filter(d => d.status !== "paid");
+    const activeDebts = controls.notify.debts ? debts.filter(d => d.status !== "paid") : [];
     const todayForDebts = new Date().toISOString().slice(0, 10);
     activeDebts.forEach(d => {
       const remaining = d.amount - d.paid;
@@ -833,7 +842,7 @@ export default function App() {
     });
 
     // 4. Suspended Invoices
-    suspended.forEach(s => {
+    (controls.notify.suspended ? suspended : []).forEach(s => {
       list.push({
         id: `suspended-${s.id}`,
         type: "info",
@@ -931,7 +940,7 @@ export default function App() {
     });
 
     // 7b. Daftra-style follow-ups: installments, purchase orders, leaves, payroll
-    erp.installmentPlans.forEach((p) => {
+    (controls.notify.debts ? erp.installmentPlans : []).forEach((p) => {
       p.rows.filter((r) => r.paid < r.amount - 0.004 && r.due <= soonIso).forEach((r) => {
         const overdue = r.due < todayIso;
         list.push({
@@ -1015,7 +1024,7 @@ export default function App() {
 
     // 9. Prepend custom sent reports (End of Day & Comprehensive Month reports)
     return [...customReports, ...list];
-  }, [products, debts, suspended, purchases, shifts, settings.currency, settings.storeName, settings.taxRate, currentLang, customReports, currentTime, biz, erp, employees]);
+  }, [products, debts, suspended, purchases, shifts, settings.currency, settings.storeName, settings.taxRate, currentLang, customReports, currentTime, biz, erp, employees, controls]);
 
   const unreadNotificationsCount = useMemo(() => {
     return notifications.filter(n => !seenNotificationIds.includes(n.id)).length;
@@ -1110,6 +1119,7 @@ export default function App() {
       setAuditLog(get("audit", []));
       setBiz({ ...EMPTY_BIZ, ...get("biz", EMPTY_BIZ) });
       setErp({ ...EMPTY_ERP, ...get("erp", EMPTY_ERP) });
+      setEinvoices(get("einvoices", []));
       
       const savedAccounts = JSON.parse(safeStorage.getItem("accounts") || "{}");
       const accInfo = Object.values(savedAccounts).find((a: any) => a.tenantId === tenantId) as Account | undefined;
@@ -1180,6 +1190,7 @@ export default function App() {
       set("audit", auditLog);
       set("biz", biz);
       set("erp", erp);
+      set("einvoices", einvoices);
       set("settings", updatedSettings || settings);
       set("customNavLabels", customNavLabels);
       set("selectedStickers", selectedStickers);
@@ -1193,11 +1204,11 @@ export default function App() {
     if (currentTenant && stateTenantRef.current === currentTenant) {
       saveTenantData(currentTenant);
     }
-  }, [sales, suspended, debts, employees, attendance, suppliers, purchases, transactions, shifts, customReports, customNavLabels, selectedStickers, settings, products, offers, customers, returns, quotes, stockTakes, auditLog, biz, erp]);
+  }, [sales, suspended, debts, employees, attendance, suppliers, purchases, transactions, shifts, customReports, customNavLabels, selectedStickers, settings, products, offers, customers, returns, quotes, stockTakes, auditLog, biz, erp, einvoices]);
 
   useEffect(() => {
-    setBackupExtras({ returns, quotes, stockTakes, auditLog, biz, erp });
-  }, [returns, quotes, stockTakes, auditLog, biz, erp]);
+    setBackupExtras({ returns, quotes, stockTakes, auditLog, biz, erp, einvoices });
+  }, [returns, quotes, stockTakes, auditLog, biz, erp, einvoices]);
 
   // Initial Startup
   useEffect(() => {
@@ -1233,7 +1244,7 @@ export default function App() {
 
       // Immediately pull fresh accounts from server database for all stores
       robustFetch("/api/auth/all-accounts")
-        .then(res => res.json())
+        .then(res => { if (res.status === 401 || res.status === 403) { accountsDeniedRef.current = true; return {} as any; } return res.json(); })
         .then(data => {
           if (data.success && data.accounts) {
             setAccounts(prev => ({ ...prev, ...data.accounts }));
@@ -1266,8 +1277,11 @@ export default function App() {
   // Periodic accounts sync from server database
   useEffect(() => {
     const fetchAllAccounts = async () => {
+      // admin-only endpoint: a store login gets 401, so stop asking for the rest of the session
+      if (accountsDeniedRef.current) return;
       try {
         const res = await robustFetch("/api/auth/all-accounts");
+        if (res.status === 401 || res.status === 403) { accountsDeniedRef.current = true; return; }
         if (res.ok) {
           const data = await res.json();
           if (data.success && data.accounts) {
@@ -1380,7 +1394,7 @@ export default function App() {
       // F10: Shifts
       else if (e.key === "F10") {
         e.preventDefault();
-        setActivePage("shifts");
+        setActivePage("active_shift");
       }
       // F12: Inventory / Products
       else if (e.key === "F12") {
@@ -1389,6 +1403,14 @@ export default function App() {
       }
       // Escape: Close active dialogs/modals
       else if (e.key === "Escape") {
+        // close the top-most open popup of any page: its ✕ / إلغاء / إغلاق button
+        const overlays = Array.from(document.querySelectorAll<HTMLElement>("div.fixed.inset-0")).filter((el) => el.offsetParent !== null || getComputedStyle(el).position === "fixed");
+        const top = overlays[overlays.length - 1];
+        if (top) {
+          const all = Array.from(top.querySelectorAll<HTMLButtonElement>("button"));
+          const btn = all.find((b) => /^(✕|×|إلغاء|إغلاق|Close|Cancel)$/i.test((b.innerText || "").trim())) || all.find((b) => !(b.innerText || "").trim() && b.querySelector("svg.lucide-x"));
+          if (btn) btn.click();
+        }
         setIsAdminOpen(false);
         setIsReceiptOpen(false);
         setIsBtPrinterModalOpen(false);
@@ -1436,6 +1458,11 @@ export default function App() {
         // older backups predate these two collections: keep what is here instead of wiping it
         if (backup.biz) setBiz({ ...EMPTY_BIZ, ...backup.biz });
         if (backup.erp) setErp({ ...EMPTY_ERP, ...backup.erp });
+        if (Array.isArray(backup.einvoices)) {
+          // records of documents issued by THIS device win: only this device can still send them
+          const me = getDeviceId();
+          setEinvoices((prev) => { const mine = prev.filter((e) => e.device === me); const ids = new Set(mine.map((e) => e.id)); return [...mine, ...backup.einvoices!.filter((e: any) => !ids.has(e.id))]; });
+        }
         setProducts(nextProducts);
         setSales(nextSales);
         setSuspended(nextSuspended);
@@ -1903,6 +1930,10 @@ export default function App() {
     const currentCartQty = existIdx >= 0 ? invoice[existIdx].qty : 0;
     const targetQty = existIdx >= 0 ? Number((currentCartQty + addedQty).toFixed(3)) : addedQty;
 
+    if (controls.sales.blockExpired && p.expiryDate && p.expiryDate < new Date().toISOString().slice(0, 10)) {
+      alert(`⛔ المنتج '${p.name}' منتهي الصلاحية (${p.expiryDate}) والبيع ممنوع من مركز التحكم.`);
+      return;
+    }
     // Instant local stock validation (0ms latency)
     if (p.qty <= 0 && !settings.allowNegStock) {
       alert(`⚠️ عذراً! لا يمكن إضافة المنتج '${p.name}' إلى السلة بسبب نفاد كمية المخزون بالكامل (المخزون الحالي: 0).`);
@@ -1996,8 +2027,9 @@ export default function App() {
   };
 
   // FINALIZE CHECKOUT SALE
-  const handleCheckoutSubmit = (customer: string, method: string, discPct: number, extraAmt: number, customerVat?: string, customerOrg?: string, paidAmount?: number, changeAmount?: number) => {
+  const handleCheckoutSubmit = (customer: string, method: string, discPct: number, extraAmt: number, customerVat?: string, customerOrg?: string, paidAmount?: number, changeAmount?: number, opts?: { phone?: string; name?: string; redeemPoints?: number; redeemValue?: number }) => {
     if (!currentTenant) return;
+    const custPhone = (opts?.phone || "").replace(/[^\d+]/g, "");
 
     // Recalculability
     let totTax = 0;
@@ -2027,24 +2059,20 @@ export default function App() {
       }
     });
 
-    const discAmt = rawSub * (discPct / 100);
-    const finalTotal = settings.priceIncludesTax 
+    const discAmt = r2(rawSub * (discPct / 100));
+    const finalTotal = r2(settings.priceIncludesTax 
       ? (rawSub - discAmt) + extraAmt 
-      : totSub + totTax + extraAmt;
+      : totSub + totTax + extraAmt);
+    totSub = r2(totSub);
+    totTax = r2(finalTotal - extraAmt - totSub);
 
     // Find active shift if any
     const activeShift = shifts.find((s) => s.isOpen && s.status === "open");
 
-    // Calculate sequential invoice number starting from 1 with every shift
-    let invoiceSeq = 1;
-    if (activeShift) {
-      const currentShiftSales = sales.filter((s) => s.shiftId === activeShift.id);
-      invoiceSeq = currentShiftSales.length + 1;
-    } else {
-      invoiceSeq = sales.length + 1;
-    }
+    // Invoice numbers must be unique and keep counting (ZATCA): never restart per shift
+    const invoiceSeq = sales.reduce((m, x) => { const n = /^\d+$/.test(x.num) ? parseInt(x.num, 10) : 0; return n > m ? n : m; }, 0) + 1;
 
-    const invoiceNum = `${invoiceSeq}`;
+    let invoiceNum = `${invoiceSeq}`;
 
     const payout: Sale = {
       num: invoiceNum,
@@ -2062,8 +2090,27 @@ export default function App() {
       cashier: actorName,
       paidAmount,
       changeAmount,
-      shiftId: activeShift?.id
+      shiftId: activeShift?.id,
+      customerPhone: custPhone || undefined
     };
+    // loyalty: points spent on this invoice, and points earned on what was paid
+    if (controls.loyalty.enabled && custPhone) {
+      const used = Math.max(0, Math.floor(opts?.redeemPoints || 0));
+      if (used > 0) { payout.pointsRedeemed = used; payout.redeemValue = r2(opts?.redeemValue || 0); }
+      const earned = method === "credit" ? 0 : Math.floor(finalTotal * controls.loyalty.pointsPerUnit); // credit sales earn when paid, not on issue
+      if (earned > 0) payout.pointsEarned = earned;
+      const p8 = custPhone.slice(-8);
+      if (used > 0 || earned > 0)
+        setCustomers((prev) => prev.map((c) => ((c.phone || "").replace(/\D/g, "").endsWith(p8) ? { ...c, points: Math.max(0, (c.points || 0) - used + earned) } : c)));
+    }
+
+    // ZATCA Phase 2: a registered device signs the invoice now (unique number, hash chain, QR)
+    const signed = issueEInvoice(EGS.saleInput(payout, settings, customers));
+    if (signed) {
+      invoiceNum = signed.id;
+      payout.num = signed.id;
+      payout.zatca = { id: signed.id, uuid: signed.uuid, qr: signed.qr, profile: signed.profile };
+    }
 
     // Deduct inventory quantities
     const updatedProds = products.map((p) => {
@@ -2080,6 +2127,16 @@ export default function App() {
     logAudit("بيع", `فاتورة ${invoiceNum} — ${finalTotal} (${method})`);
     setInvoice([]);
 
+    // Credit (آجل) sale: nothing enters the drawer, the customer owes the invoice instead
+    if (method === "credit") {
+      const due = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+      setDebts((prev) => [...prev, { id: Date.now(), type: "customer", debtorName: opts?.name || customer, phone: custPhone || undefined, amount: finalTotal, paid: 0, desc: `فاتورة آجلة ${invoiceNum}`, dueDate: due, status: "pending", date: new Date().toISOString(), payments: [] }]);
+      saveTenantData(currentTenant, settings, updatedProds);
+      setActiveReceiptSale(payout);
+      setIsReceiptOpen(true);
+      return;
+    }
+
     // Record cash in ledger
     const isBankPayment = method === "card" || method === "transfer";
     const paymentDesc = method === "card" ? " (شبكة/مدى)" : method === "transfer" ? " (تحويل بنكي سحابي)" : method === "mixed" ? " (مختلط)" : " (نقداً)";
@@ -2094,7 +2151,7 @@ export default function App() {
         date: new Date().toISOString().slice(0, 10),
         paymentMethod: method as any,
         isBank: isBankPayment,
-        cashier: settings.cashierName || "كاشير النظام",
+        cashier: actorName || settings.cashierName || "كاشير النظام",
         shiftId: activeShift?.id
       }
     ];
@@ -2203,7 +2260,16 @@ export default function App() {
 
   // SAVE PRODUCT INVENTORY
   const activeEmp = activeEmpId !== null ? employees.find((e) => e.id === activeEmpId) || null : null;
-  const allowedPages = employeePages(activeEmp);
+  const rawAllowedPages = employeePages(activeEmp);
+  const disabledKey = controls.disabledPages.join(",");
+  // pages switched off in مركز التحكم are removed for everyone, owner included
+  const allowedPages = useMemo(() => {
+    if (!disabledKey) return rawAllowedPages;
+    const all = Array.from(new Set([...PERMISSION_PAGES.map((p) => p.key), ...Object.keys(PAGE_LABEL), "product_quotes"]));
+    const base = rawAllowedPages === null ? all : all.filter((k) => canAccess(rawAllowedPages, k));
+    return base.filter((k) => pageEnabled(controls, k));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disabledKey, rawAllowedPages]);
   const actorName = activeEmp ? activeEmp.name : (settings.cashierName || "");
 
   useEffect(() => {
@@ -2218,14 +2284,51 @@ export default function App() {
     setAuditLog((prev) => [...prev.slice(-1999), entry]);
   };
 
-  const handleCreateReturn = (r: Omit<SaleReturn, "id" | "date">) => {
+  const handleCreateReturn = (r: Omit<SaleReturn, "id" | "date">): boolean => {
+    const origSale = sales.find((x) => x.num === r.saleNum);
+    if (activeEmp && !controls.sales.empReturns) {
+      alert("⛔ المرتجعات مسموحة للمالك فقط (من مركز التحكم).");
+      return false;
+    }
+    if (origSale && controls.sales.returnDays > 0) {
+      const age = (Date.now() - new Date(origSale.date).getTime()) / 86400000;
+      if (age > controls.sales.returnDays) {
+        alert(`⛔ مدة المرتجع ${controls.sales.returnDays} يوم، والفاتورة ${r.saleNum} عمرها ${Math.floor(age)} يوم.`);
+        return false;
+      }
+    }
+    const already = returns.filter((x) => x.saleNum === r.saleNum).reduce((a, x) => a + (x.refund || 0), 0);
+    if (origSale && already + r.refund > origSale.total + 0.01) {
+      alert(`⛔ إجمالي المرتجعات (${r2(already + r.refund)}) هيتعدّى قيمة الفاتورة (${origSale.total}). المتاح للإرجاع: ${r2(Math.max(0, origSale.total - already))}`);
+      return false;
+    }
     const rec: SaleReturn = { ...r, id: Date.now(), date: new Date().toISOString() };
+    const origDoc = einvoices.find((e) => e.id === (origSale?.zatca?.id || r.saleNum));
+    if (origSale?.zatca || EGS.deviceReady(currentTenant, settings.zatca)) {
+      // a return of an e-invoice is a credit note referring to it (an issued invoice is never edited)
+      issueEInvoice(EGS.returnInput(rec, origSale, origDoc, settings, customers));
+    }
     setReturns((prev) => [...prev, rec]);
     setProducts((prev) => prev.map((p) => {
       const line = r.items.find((x) => x.id === p.id);
       return line ? applyBranchDelta(p, activeBranchId, line.qty) : p;
     }));
-    if (r.method !== "credit" && r.refund > 0) {
+    // loyalty points earned on the returned part are taken back
+    if (origSale?.pointsEarned && origSale.customerPhone && origSale.total > 0) {
+      const back = Math.round(origSale.pointsEarned * Math.min(1, r.refund / origSale.total));
+      const p8 = origSale.customerPhone.replace(/\D/g, "").slice(-8);
+      if (back > 0) setCustomers((prev) => prev.map((c) => ((c.phone || "").replace(/\D/g, "").endsWith(p8) ? { ...c, points: Math.max(0, (c.points || 0) - back) } : c)));
+    }
+    // a credit (آجل) invoice: the return lowers what the customer owes instead of paying cash out
+    const creditDebt = origSale?.method === "credit" ? debts.find((d) => d.type === "customer" && d.desc === `فاتورة آجلة ${origSale.num}`) : undefined;
+    if (creditDebt && r.refund > 0) {
+      setDebts((prev) => prev.map((d) => {
+        if (d.id !== creditDebt.id) return d;
+        const amount = r2(Math.max(0, d.amount - r.refund));
+        const paid = Math.min(d.paid, amount);
+        return { ...d, amount, paid, status: paid >= amount - 0.005 ? "paid" : paid > 0 ? "partial" : "pending", desc: `${d.desc} (مرتجع ${r.refund})` };
+      }));
+    } else if (r.method !== "credit" && r.refund > 0) {
       const activeShift = shifts.find((s) => s.isOpen && s.status === "open");
       const tx: CashTransaction = {
         id: Date.now() + 3,
@@ -2235,12 +2338,13 @@ export default function App() {
         date: new Date().toISOString().slice(0, 10),
         paymentMethod: r.method === "card" ? "card" : "cash",
         isBank: r.method === "card",
-        cashier: settings.cashierName || "",
+        cashier: actorName || settings.cashierName || "",
         shiftId: activeShift?.id
       };
       setTransactions((prev) => [...prev, tx]);
     }
     logAudit("مرتجع", `فاتورة ${r.saleNum}: ${r.items.map((i) => `${i.name}×${i.qty}`).join("، ")} — استرداد ${r.refund}`);
+    return true;
   };
 
   const handleSaveQuote = (q: Omit<Quote, "id" | "num" | "date" | "status">) => {
@@ -2287,8 +2391,26 @@ export default function App() {
     currentTenant,
     () => createStoreBackupPayload({ tenantId: currentTenant || "main", products, sales, suspended, debts, employees, attendance, suppliers, purchases, transactions, shifts, customReports, settings, customNavLabels, selectedStickers, offers, customers }),
     (d) => handleRestoreBackup(d, "replace"),
-    [products, sales, suspended, debts, employees, attendance, suppliers, purchases, transactions, shifts, offers, customers, returns, quotes, stockTakes, auditLog, biz, erp, settings]
+    [products, sales, suspended, debts, employees, attendance, suppliers, purchases, transactions, shifts, offers, customers, returns, quotes, stockTakes, auditLog, biz, erp, einvoices, settings]
   );
+
+  // ---------------------------------------------------------------- مركز التحكم: data health
+  const healthData: HealthData = useMemo(() => ({ products, sales, returns, customers, debts, transactions, employees, shifts, einvoices, settings }), [products, sales, returns, customers, debts, transactions, employees, shifts, einvoices, settings]);
+  const healthBytes = useMemo(() => (activePage === "control_center" ? JSON.stringify(healthData).length * 2 : 0), [activePage, healthData]);
+  const applyHealthFix = (patch: Partial<HealthData>, label: string) => {
+    if (!currentTenant) return;
+    try {
+      const payload = createStoreBackupPayload({ tenantId: currentTenant, products, sales, suspended, debts, employees, attendance, suppliers, purchases, transactions, shifts, customReports, settings, customNavLabels, selectedStickers, offers, customers });
+      saveLocalSnapshot(currentTenant, payload, `قبل الإصلاح: ${label}`);
+    } catch (e) { console.warn("snapshot before fix failed", e); }
+    if (patch.products) setProducts(patch.products);
+    if (patch.sales) setSales(patch.sales);
+    if (patch.customers) setCustomers(patch.customers);
+    if (patch.debts) setDebts(patch.debts);
+    if (patch.transactions) setTransactions(patch.transactions);
+    if (patch.employees) setEmployees(patch.employees);
+    logAudit("إصلاح بيانات", label);
+  };
 
   const handleSaveProduct = (id: number | null, data: Partial<Product>) => {
     const formattedData = {
@@ -2636,12 +2758,84 @@ export default function App() {
     ]);
   };
 
+  /* ---------- ZATCA e-invoicing ---------- */
+  const issueEInvoice = (inp: EGS.IssueInput): EGS.EInvoice | null => {
+    if (!currentTenant || !EGS.deviceReady(currentTenant, settings.zatca)) return null;
+    try {
+      const rec = EGS.issue(currentTenant, settings.zatca!, inp);
+      setEinvoices((prev) => [...prev, rec]);
+      return rec;
+    } catch (err: any) {
+      alert(`تعذّر توقيع الفاتورة الإلكترونية: ${err?.message || err}`);
+      return null;
+    }
+  };
+  /** إشعار مدين: an extra amount on an issued invoice (price difference, added charge). The invoice itself is never edited. */
+  const handleDebitNote = (orig: EGS.EInvoice, amount: number, reason: string) => {
+    const sale = sales.find((x) => x.zatca?.id === orig.id || x.num === orig.ref);
+    const ci = erp.creditInvoices.find((x: any) => x.zatca?.id === orig.id || x.num === orig.ref) as any;
+    const buyer = sale ? (sale.customerVat ? EGS.buyerFromCustomer(sale.customerOrg || sale.customer, sale.customerVat, customers) : undefined)
+      : ci ? (ci.vat ? { name: ci.customer, vat: ci.vat, ...(ci.buyer || {}), country: "SA" } : { name: ci.customer }) : undefined;
+    if (orig.profile === "standard" && !buyer?.vat) { alert("تعذّر إيجاد بيانات المشتري للفاتورة الضريبية الأصلية."); return; }
+    const rec = issueEInvoice({
+      kind: "debit", source: "debit_note", ref: `DN-${orig.id}`,
+      lines: [{ name: `${reason} — فاتورة ${orig.id}`, qty: 1, price: amount, taxRate: settings.taxRate }],
+      pricesIncludeTax: !!settings.priceIncludesTax, buyer, payment: "credit",
+      billingRef: orig.id, billingProfile: orig.profile, reason, issuedAt: new Date()
+    });
+    if (!rec) return;
+    const who = sale ? sale.customer.replace(/\s*\([\d+\s]{6,}\)\s*$/, "") : ci?.customer || "عميل";
+    const phone = sale?.customerPhone || ci?.phone;
+    setDebts((prev) => [...prev, { id: Date.now(), type: "customer", debtorName: who, phone, amount: rec.total, paid: 0, desc: `إشعار مدين ${rec.id} على فاتورة ${orig.id}: ${reason}`, status: "pending", date: new Date().toISOString(), payments: [] }]);
+    logAudit("إشعار مدين", `${rec.id} على ${orig.id} — ${rec.total} (${reason})`);
+    alert(`✅ تم إصدار الإشعار المدين ${rec.id} بقيمة ${rec.total} وتسجيله دينًا على العميل.`);
+  };
+  const zatcaBusy = useRef(false);
+  const einvRef = useRef(einvoices);
+  einvRef.current = einvoices;
+  const processZatcaQueue = async () => {
+    if (zatcaBusy.current || !currentTenant || !settings.zatca?.enabled || !getAuthToken()) return;
+    const me = getDeviceId();
+    const todo = einvRef.current.filter((e) => e.status === "pending" && e.device === me).sort((a, b) => a.icv - b.icv);
+    if (!todo.length) return;
+    zatcaBusy.current = true;
+    try {
+      for (const e of todo.slice(0, 25)) {
+        const done = await EGS.submit(currentTenant, settings.zatca, e);
+        setEinvoices((prev) => prev.map((x) => (x.id === done.id ? done : x)));
+        if (done.status === "pending") break; // offline or ZATCA down: try again later, in order
+      }
+    } finally {
+      zatcaBusy.current = false;
+    }
+  };
+  useEffect(() => {
+    if (!settings.zatca?.enabled) return;
+    const t = setInterval(() => { void processZatcaQueue(); }, 45000);
+    const kick = () => { void processZatcaQueue(); };
+    window.addEventListener("online", kick);
+    const first = setTimeout(kick, 4000);
+    return () => { clearInterval(t); clearTimeout(first); window.removeEventListener("online", kick); };
+  }, [currentTenant, settings.zatca?.enabled, settings.zatca?.env]);
+  useEffect(() => {
+    // send right after a new document is signed
+    if (einvoices.some((e) => e.status === "pending" && e.attempts === 0)) { const t = setTimeout(() => void processZatcaQueue(), 1500); return () => clearTimeout(t); }
+  }, [einvoices.length]);
+
   /* ---------- Daftra-style ERP: credit sales, installments, purchase orders/returns, stock adjustments, payroll ---------- */
   const updateErp = (fn: (e: ErpData) => ErpData) => setErp((prev) => fn(prev));
   const erpActions: ErpActions = {
     createCreditInvoice: (inv) => {
       const debtId = Date.now() + 7;
-      const rec = { ...inv, id: Date.now(), debtId };
+      const rec: any = { ...inv, id: Date.now(), debtId };
+      const signedCi = issueEInvoice({
+        kind: "invoice", source: "credit_invoice", ref: inv.num,
+        lines: inv.items.map((l) => ({ name: l.name, qty: l.qty, price: l.price, taxRate: inv.taxRate, discountPct: inv.discount > 0 ? Math.min(100, (inv.discount / Math.max(0.01, inv.items.reduce((a, x) => a + x.qty * x.price, 0))) * 100) : 0 })),
+        pricesIncludeTax: !!settings.priceIncludesTax,
+        buyer: inv.vat ? { name: inv.customer, vat: inv.vat, ...(inv.buyer || {}), country: "SA" } : inv.customer ? { name: inv.customer } : undefined,
+        payment: "credit", total: inv.total, issuedAt: new Date()
+      });
+      if (signedCi) { rec.num = signedCi.id; rec.zatca = { id: signedCi.id, qr: signedCi.qr, profile: signedCi.profile }; inv = { ...inv, num: signedCi.id }; }
       setProducts((prev) => prev.map((p) => {
         const line = inv.items.find((l) => l.productId === p.id);
         return line ? applyBranchDelta(p, activeBranchId, -line.qty, !settings.allowNegStock) : p;
@@ -2666,6 +2860,16 @@ export default function App() {
         return line ? applyBranchDelta(p, activeBranchId, line.qty) : p;
       }));
       setDebts((prev) => prev.filter((x) => x.id !== inv.debtId));
+      if (inv.zatca) {
+        // a signed invoice is never deleted: it is cancelled by a credit note for its full value
+        issueEInvoice({
+          kind: "credit", source: "credit_note", ref: inv.num, billingRef: inv.zatca.id, billingProfile: inv.zatca.profile, reason: "إلغاء الفاتورة | Invoice cancelled",
+          lines: inv.items.map((l) => ({ name: l.name, qty: l.qty, price: l.price, taxRate: inv.taxRate, discountPct: inv.discount > 0 ? Math.min(100, (inv.discount / Math.max(0.01, inv.items.reduce((a, x) => a + x.qty * x.price, 0))) * 100) : 0 })),
+          pricesIncludeTax: !!settings.priceIncludesTax,
+          buyer: inv.vat ? { name: inv.customer, vat: inv.vat, ...(inv.buyer || {}), country: "SA" } : { name: inv.customer },
+          payment: "credit", total: inv.total
+        });
+      }
       updateErp((e) => ({ ...e, creditInvoices: e.creditInvoices.map((x) => (x.id === id ? { ...x, cancelled: true } : x)), installmentPlans: e.installmentPlans.filter((p) => p.debtId !== inv.debtId) }));
       logAudit("إلغاء فاتورة آجلة", inv.num);
     },
@@ -3234,7 +3438,7 @@ export default function App() {
             const pages = hub ? hub.pages.filter((k) => canAccess(allowedPages, k) && (k !== "scale" || products.some((p) => p.isWeighted))) : [];
             if (!hub || pages.length < 2) return null;
             return (
-              <div className="shrink-0 bg-white border-b border-slate-200 px-3 sm:px-5 flex items-center gap-1 overflow-x-auto no-scrollbar" dir={currentLang === "ar" ? "rtl" : "ltr"}>
+              <div data-hub-tabs className="shrink-0 bg-white border-b border-slate-200 px-3 sm:px-5 flex items-center gap-1 overflow-x-auto no-scrollbar" dir={currentLang === "ar" ? "rtl" : "ltr"}>
                 <span className="text-[11px] font-black text-slate-400 pe-2 shrink-0">{currentLang === "ar" ? hub.ar : hub.en}</span>
                 {pages.map((k) => (
                   <button key={k} type="button" onClick={() => handleNavigateSafely(k)} className={`shrink-0 px-3.5 py-3 text-xs font-black border-b-2 cursor-pointer transition-colors ${activePage === k ? "border-teal-600 text-teal-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
@@ -3354,6 +3558,9 @@ export default function App() {
               onSaveCustomers={(custs) => setCustomers(custs)}
               sidebarCollapsed={sidebarCollapsed}
               onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
+              controls={controls}
+              isEmployee={!!activeEmp}
+              debts={debts}
             />
           )}
 
@@ -3614,6 +3821,33 @@ export default function App() {
           )}
           {["accounts", "journal", "ledger", "trial_balance", "income_statement", "balance_sheet"].includes(activePage) && (
             <AccountingView page={activePage as any} data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} autoEntries={autoEntries} storeName={settings.storeName} />
+          )}
+          {activePage === "zatca" && currentTenant && (
+            <ZatcaView
+              tenant={currentTenant}
+              settings={settings}
+              onSettings={setSettings}
+              einvoices={einvoices}
+              onRetry={() => void processZatcaQueue()}
+              onRequeue={(id) => setEinvoices((prev) => prev.map((e) => (e.id === id ? { ...e, status: "pending" } : e)))}
+              onDebitNote={handleDebitNote}
+              lang={currentLang}
+            />
+          )}
+          {activePage === "control_center" && currentTenant && (
+            <ControlCenterView
+              tenant={currentTenant}
+              settings={settings}
+              onSettings={setSettings}
+              hubs={isSuperAdmin ? allHubsCombined() : hubsFor(settings.storeType)}
+              data={healthData}
+              extra={{ suspended: suspended.length, lastBackupAt: lastBackupAt(currentTenant), storageBytes: healthBytes, lastSyncAt: cloudSync.lastSync }}
+              onApplyFix={applyHealthFix}
+              onRetryZatca={() => { setEinvoices((prev) => prev.map((e) => (e.status === "pending" ? { ...e, attempts: 0 } : e))); setTimeout(() => void processZatcaQueue(), 300); }}
+              onBackup={() => setIsBackupModalOpen(true)}
+              onNavigate={handleNavigateSafely}
+              currency={settings.currency}
+            />
           )}
           {["credit_invoices", "installments", "aging", "purchase_orders", "purchase_returns", "stock_adjust", "stock_moves", "stock_valuation", "payroll", "leaves"].includes(activePage) && (
             <ErpView

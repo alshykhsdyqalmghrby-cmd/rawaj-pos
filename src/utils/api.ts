@@ -103,6 +103,16 @@ export const robustFetch = async (path: string, rawOptions: RequestInit = {}): P
 
   let lastError: any = null;
 
+  // Render restarts the server on every update and sleeps it when idle: for a short while it answers
+  // with an HTML "502/503" page or nothing at all. Login and wake-up calls wait it out instead of
+  // failing straight away (which used to show a misleading "wrong password").
+  const patient = /^\/api\/(auth\/(login|register|verify-device)|ping)/.test(path);
+  const waits = patient ? [0, 3000, 5000, 8000, 12000, 15000] : [0];
+  for (let attempt = 0; attempt < waits.length; attempt++) {
+    if (waits[attempt]) {
+      try { window.dispatchEvent(new CustomEvent("nx-server-waking", { detail: { attempt } })); } catch { /* no window */ }
+      await new Promise((r) => setTimeout(r, waits[attempt]));
+    }
   for (const baseUrl of urlsToTry) {
     const fullUrl = `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
     try {
@@ -111,7 +121,7 @@ export const robustFetch = async (path: string, rawOptions: RequestInit = {}): P
       const contentType = response.headers.get("content-type") || "";
       
       // If the response is not a 404 and is not HTML, we found a backend that actually implements this endpoint!
-      if (response.status !== 404 && !contentType.includes("text/html")) {
+      if (response.status !== 404 && !contentType.includes("text/html") && !(patient && response.status >= 502 && response.status <= 504)) {
         safeStorage.setItem("nx_working_backend", baseUrl);
         return response;
       } else {
@@ -122,6 +132,8 @@ export const robustFetch = async (path: string, rawOptions: RequestInit = {}): P
       console.warn(`Failed to connect to backend ${baseUrl}:`, err);
       lastError = err;
     }
+  }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) break; // no internet: waiting won't help
   }
 
   // If all failed, throw a detailed, clear network error with attempted URLs
