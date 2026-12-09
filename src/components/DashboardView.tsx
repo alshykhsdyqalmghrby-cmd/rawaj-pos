@@ -160,7 +160,7 @@ export const DashboardView: React.FC<Props> = ({ sales, returns, products, trans
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
         {quick.map(([k, label, icon]) => (
-          <button key={k} onClick={() => onNavigate(k)} className="flex items-center gap-2.5 bg-white border border-slate-200 hover:border-teal-400 hover:bg-teal-50/50 rounded-xl px-3.5 py-3 text-xs font-black text-slate-700 cursor-pointer transition-colors">
+          <button key={k} onClick={() => { if (k === "quotes") { try { sessionStorage.setItem("nx_new_quote", "1"); } catch { /* ignore */ } } onNavigate(k); }} className="flex items-center gap-2.5 bg-white border border-slate-200 hover:border-teal-400 hover:bg-teal-50/50 rounded-xl px-3.5 py-3 text-xs font-black text-slate-700 cursor-pointer transition-colors">
             <span className="text-teal-600">{icon}</span>{label}
           </button>
         ))}

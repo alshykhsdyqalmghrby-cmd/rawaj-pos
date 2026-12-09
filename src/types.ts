@@ -305,6 +305,8 @@ export interface Settings {
   customQrImage?: string; // base64 DataURL or image URL
   customQrUrl?: string; // Custom website, payment link, or data
   customQrTitle?: string; // Custom label under the QR code
+  quoteTrade?: string; // which trade's ready-made quote wording to offer (defaults from the store activity)
+  quoteMyTemplates?: { label: string; text: string; price?: number }[]; // owner-saved quote item wording
   quoteColumns?: string[]; // custom BOQ-style columns for construction/engineering price quotes
   businessSpecialty?: string; // owner-editable display label (e.g. "الألمنيوم والشتر") shown instead of the generic, locked activity name
   invoiceTermsAr?: string[]; // numbered return/terms lines printed on the detailed A4 invoice

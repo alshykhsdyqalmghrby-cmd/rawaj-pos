@@ -110,6 +110,7 @@ import { MAIN_BRANCH_ID, applyBranchDelta, transferStock, setBranchCount, branch
 import { employeePages, canAccess, PERMISSION_PAGES } from "./utils/permissions";
 import { controlsOf, pageEnabled, customerBalance, r2 } from "./utils/controls";
 import { ControlCenterView } from "./components/ControlCenterView";
+import { defaultTradeKey } from "./utils/quoteTemplates";
 import { lastBackupAt, saveLocalSnapshot } from "./utils/backupManager";
 import type { HealthData } from "./utils/healthCheck";
 import type { SaleReturn, Quote, StockTake, AuditEntry } from "./types";
@@ -3814,7 +3815,7 @@ export default function App() {
           )}
 
           {activePage === "quotes" && (
-            <QuotesView data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} columns={settings.quoteColumns && settings.quoteColumns.length ? settings.quoteColumns : ["البيان", "الطول (م)", "العرض (م)", "ملاحظات"]} logoUrl={settings.logoUrl} officeName={settings.storeName || ""} officePhone={activeAccount?.phone} officeEmail={activeAccount?.email} officeAddress={settings.address} officeVatNumber={settings.vatNum} taxRate={settings.taxRate} />
+            <QuotesView data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} columns={settings.quoteColumns && settings.quoteColumns.length ? settings.quoteColumns : ["البيان", "الطول (م)", "العرض (م)", "ملاحظات"]} logoUrl={settings.logoUrl} officeName={settings.storeName || ""} officePhone={activeAccount?.phone} officeEmail={activeAccount?.email} officeAddress={settings.address} officeVatNumber={settings.vatNum} taxRate={settings.taxRate} tradeKey={settings.quoteTrade || defaultTradeKey(settings.storeType, settings.storeName)} onTradeKey={(k) => setSettings((p) => ({ ...p, quoteTrade: k }))} myTemplates={settings.quoteMyTemplates || []} onMyTemplates={(t) => setSettings((p) => ({ ...p, quoteMyTemplates: t }))} />
           )}
           {(activePage === "recipes" || activePage === "production") && (
             <FactoryView page={activePage as any} data={biz} onChange={setBiz} products={products} onProducts={setProducts} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} />

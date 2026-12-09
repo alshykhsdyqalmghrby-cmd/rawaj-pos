@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from "react";
-import { Plus, Trash2, X, Search, Printer, MessageCircle, FileSignature, ChevronDown, ChevronUp, Pencil, FileDown, Palette, Check, Briefcase } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Plus, Trash2, X, Search, Printer, MessageCircle, FileSignature, ChevronDown, ChevronUp, Pencil, FileDown, Palette, Check, Briefcase, LayoutTemplate, BookmarkPlus, Copy } from "lucide-react";
+import { TRADES, tradeByKey, type QTemplate } from "../utils/quoteTemplates";
 import { brandFooterHtml } from "../utils/brand";
 import { printHtmlDocument, renderDocTable, docStylesFor, DOC_TEMPLATES, getDocTemplate, type DocTemplate } from "../utils/printEngine";
 import { downloadHtmlAsPdf, shareOrDownloadPdf, safePdfName } from "../utils/pdfExport";
@@ -11,6 +12,8 @@ interface Props {
   columns: string[]; logoUrl?: string; officeName: string;
   officePhone?: string; officeEmail?: string; officeAddress?: string; officeVatNumber?: string;
   taxRate?: number;
+  tradeKey: string; onTradeKey: (k: string) => void; // which trade's ready-made wording to offer
+  myTemplates: QTemplate[]; onMyTemplates: (t: QTemplate[]) => void; // the owner's own saved item wording
 }
 const fmt = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const STATUS: Record<QuoteStatus, { ar: string; cls: string }> = {
@@ -21,23 +24,6 @@ const STATUS: Record<QuoteStatus, { ar: string; cls: string }> = {
 };
 const inp = "w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:border-teal-500";
 
-// Ready-made description paragraphs for aluminum/shutter (شتر) item lines -
-// picking one from the dropdown fills the full professional wording into
-// the cell in one tap, instead of retyping it (or the thickness/motor specs)
-// for every quote. Short option labels stay in the dropdown; the full text
-// is what gets written into the cell.
-const SLAT_TEMPLATES: { label: string; text: string }[] = [
-  { label: "شريحة إسباني 0.8مم", text: "توريد وتركيب شريحة شتر إسباني مفرغة من الداخل (عزل فوم)، سماكة 0.8مم، حسب اللون المعتمد. تلتزم الشركة بأعمال الصيانة المجانية لمدة 12 شهرًا من تاريخ التركيب، وضمان على الشرائح لمدة سنتين ضد الصدأ والتآكل." },
-  { label: "شريحة ألمنيوم 1.0مم", text: "توريد وتركيب شريحة ألمنيوم مفرغة من الداخل، سماكة 1.0مم، معزولة حراريًا وصوتيًا، حسب اللون المعتمد. صيانة مجانية لمدة 12 شهرًا من تاريخ التركيب، وضمان 5 سنوات على الشرائح ضد الصدأ والتآكل." },
-  { label: "شريحة شتر 1.2مم", text: "توريد وتركيب شريحة شتر مفرغة من الداخل بعزل فوم، سماكة 1.2مم، حسب اللون المعتمد. ضمان سنتين على التصنيع، وصيانة مجانية لمدة عام كامل من تاريخ التركيب." },
-  { label: "شريحة وطني 1.5مم", text: "توريد وتركيب شريحة وطني مفرغة من الداخل، سماكة 1.5مم، حسب اللون المعتمد. تقوم الشركة بأعمال الصيانة المجانية لمدة 12 شهرًا من تاريخ التركيب، وضمان على الشرائح لمدة 10 سنوات ضد تغيّر اللون والصدأ." }
-];
-const MOTOR_TEMPLATES: { label: string; text: string }[] = [
-  { label: "محرك سومفي فرنسي", text: "توريد وتركيب محرك سومفي (Somfy) فرنسي الصنع بالريموت كنترول، يعمل بكفاءة عالية تحت الحرارة والأمطار والعوامل الخارجية، قدرة تحميل حتى 75 كيلوجرامًا، وضمان الوكيل المعتمد 5 سنوات." },
-  { label: "محرك إيطالي", text: "توريد وتركيب محرك إيطالي الصنع بالريموت كنترول، يتميز بكفاءة عالية ويعمل تحت أشعة الشمس والأمطار والعوامل الخارجية، مع ضمان على المحرك وصيانة واستبدال مجاني لمدة 5 سنوات." },
-  { label: "محرك اقتصادي", text: "توريد وتركيب محرك بالريموت كنترول، اقتصادي التكلفة ومناسب للاستخدام المنزلي الخفيف، قدرة تحميل حتى 40 كيلوجرامًا، وضمان سنة كاملة من تاريخ التركيب." },
-  { label: "محرك ثقيل التحمل", text: "توريد وتركيب محرك بالريموت كنترول، فئة ثقيلة التحمل حتى 120 كيلوجرامًا، مزوّد بنظام أمان ضد الانحشار، وضمان الوكيل المعتمد 5 سنوات." }
-];
 const lbl = "block text-[11px] font-black text-slate-500 mb-1";
 const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const today = () => iso(new Date());
@@ -91,12 +77,15 @@ const DEFAULT_DURATION = "تبدأ الأعمال خلال من 7 إلى 14 يو
 const DEFAULT_PAYMENT_TERMS = "دفعة مقدمة حسب الاتفاق، والرصيد عند إتمام العمل";
 const DEFAULT_VALIDITY_DAYS = "30";
 
-const emptyForm = (cols: string[]) => ({
-  client: "", clientPhone: "", clientEmail: "", project: "", location: "", date: today(), items: [newItem(cols)], discount: "", notes: "",
-  aboutUs: DEFAULT_ABOUT_US, scopeOfWork: DEFAULT_SCOPE, duration: DEFAULT_DURATION, paymentTerms: DEFAULT_PAYMENT_TERMS, validityDays: DEFAULT_VALIDITY_DAYS
-});
+const emptyForm = (cols: string[], tradeKey?: string) => {
+  const d = tradeByKey(tradeKey)?.defaults;
+  return {
+    client: "", clientPhone: "", clientEmail: "", project: "", location: "", date: today(), items: [newItem(cols)], discount: "", notes: "",
+    aboutUs: d?.aboutUs || DEFAULT_ABOUT_US, scopeOfWork: d?.scope || DEFAULT_SCOPE, duration: d?.duration || DEFAULT_DURATION, paymentTerms: d?.payment || DEFAULT_PAYMENT_TERMS, validityDays: DEFAULT_VALIDITY_DAYS
+  };
+};
 
-export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, columns, logoUrl, officeName, officePhone, officeEmail, officeAddress, officeVatNumber, taxRate }) => {
+export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, columns, logoUrl, officeName, officePhone, officeEmail, officeAddress, officeVatNumber, taxRate, tradeKey, onTradeKey, myTemplates, onMyTemplates }) => {
   const ar = lang === "ar";
   const cols = columns.length ? columns : ["البيان"];
   const [q, setQ] = useState("");
@@ -104,6 +93,16 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
   const [form, setForm] = useState<null | { id?: number; no?: string; v: ReturnType<typeof emptyForm> }>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [err, setErr] = useState("");
+  // the dashboard's "عرض سعر جديد" shortcut lands here with the new-quote form already open
+  useEffect(() => {
+    try { if (sessionStorage.getItem("nx_new_quote") === "1") { sessionStorage.removeItem("nx_new_quote"); setForm({ v: emptyForm(cols, tradeKey) }); } } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [picker, setPicker] = useState<number | null>(null); // item row whose wording is being picked
+  const [pickQ, setPickQ] = useState("");
+  const trade = tradeByKey(tradeKey) || TRADES[TRADES.length - 1];
+  const descCol = cols.find((c) => /وصف|بيان|شرح|بند|desc/i.test(c)) || cols[0];
+  const otherCols = cols.filter((c) => c !== descCol);
 
   const quotes = useMemo(() => data.quotes.filter((x) => (st === "all" || x.status === st) && (!q || (x.client + x.no + (x.project || "")).includes(q))).sort((a, b) => b.id - a.id), [data.quotes, q, st]);
   const totalAccepted = data.quotes.filter((x) => x.status === "accepted").reduce((a, x) => a + quoteTotal(x, taxRate), 0);
@@ -148,6 +147,19 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
 
   const setRow = (i: number, patchFn: (it: QuoteItem) => QuoteItem) => { if (!form) return; const items = form.v.items.slice(); items[i] = patchFn(items[i]); setForm({ ...form, v: { ...form.v, items } }); };
   const addRow = () => { if (!form) return; setForm({ ...form, v: { ...form.v, items: [...form.v.items, newItem(cols)] } }); };
+  const dupRow = (i: number) => { if (!form) return; const items = form.v.items.slice(); items.splice(i + 1, 0, { ...items[i], id: Date.now() + Math.random(), cells: { ...items[i].cells } }); setForm({ ...form, v: { ...form.v, items } }); };
+  const pickTemplate = (t: QTemplate) => {
+    if (picker === null) return;
+    setRow(picker, (row) => ({ ...row, cells: { ...row.cells, [descCol]: t.text }, price: row.price || t.price || 0 }));
+    setPicker(null); setPickQ("");
+  };
+  const saveAsTemplate = (i: number) => {
+    const text = (form?.v.items[i]?.cells[descCol] || "").trim();
+    if (!text) { alert(ar ? "اكتب وصف البند الأول، وبعدين احفظه كقالب." : "Write the item text first."); return; }
+    const label = window.prompt(ar ? "اسم مختصر للقالب (بيظهر في القائمة):" : "Short template name:", text.slice(0, 30));
+    if (!label || !label.trim()) return;
+    onMyTemplates([{ label: label.trim(), text, price: form?.v.items[i]?.price || undefined }, ...myTemplates.filter((t) => t.text !== text)].slice(0, 100));
+  };
   const delRow = (i: number) => { if (!form) return; setForm({ ...form, v: { ...form.v, items: form.v.items.filter((_, j) => j !== i) } }); };
 
   const [pdfBusyId, setPdfBusyId] = useState<number | null>(null);
@@ -322,7 +334,7 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
               </>
             )}
           </div>
-          <button type="button" onClick={() => setForm({ v: emptyForm(cols) })} className="flex items-center gap-1.5 bg-teal-600 hover:bg-teal-700 text-white font-black px-4 py-2.5 rounded-xl text-xs cursor-pointer"><Plus size={15} />{ar ? "عرض سعر جديد" : "New quote"}</button>
+          <button type="button" onClick={() => setForm({ v: emptyForm(cols, tradeKey) })} className="flex items-center gap-1.5 bg-teal-600 hover:bg-teal-700 text-white font-black px-4 py-2.5 rounded-xl text-xs cursor-pointer"><Plus size={15} />{ar ? "عرض سعر جديد" : "New quote"}</button>
         </div>
       </div>
 
@@ -411,48 +423,45 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
                 {(colSuggestions[c] || []).map((v) => <option key={v} value={v} />)}
               </datalist>
             ))}
-            <p className="text-[10px] font-bold text-slate-400 -mb-1">{ar ? "👈 اسحب الجدول يمين/يسار لرؤية باقي الخانات (الكمية، السعر)" : "👈 Swipe the table left/right to see the other fields (qty, price)"}</p>
-            <div className="overflow-x-auto border border-slate-200 rounded-xl">
-              <table className="w-full text-[11px] border-collapse min-w-[900px]">
-                <thead><tr className="bg-slate-50">{cols.map((c) => <th key={c} className="px-2 py-2 font-black text-slate-600 border-b border-slate-200">{c}</th>)}<th className="px-2 py-2 font-black text-slate-600 border-b border-slate-200">{ar ? "كمية" : "Qty"}</th><th className="px-2 py-2 font-black text-slate-600 border-b border-slate-200">{ar ? "السعر" : "Price"}</th><th className="px-2 py-2 border-b border-slate-200"></th></tr></thead>
-                <tbody>
-                  {form.v.items.map((it, i) => (
-                    <tr key={it.id}>
-                      {cols.map((c, ci) => {
-                        const isDescCol = /وصف|بيان|شرح|desc/i.test(c);
-                        return (
-                          <td key={c} className="p-1 border-b border-slate-100">
-                            <div className="flex gap-1 items-stretch">
-                              <input list={`qds-${ci}`} className="w-full min-w-[220px] bg-white border border-slate-200 rounded-lg px-3 py-2.5 text-sm font-bold" value={it.cells[c] || ""} onChange={(e) => setRow(i, (row) => ({ ...row, cells: { ...row.cells, [c]: e.target.value } }))} />
-                              {isDescCol && (
-                                <select
-                                  value=""
-                                  onChange={(e) => { const v = e.target.value; if (!v) return; setRow(i, (row) => ({ ...row, cells: { ...row.cells, [c]: v } })); e.target.value = ""; }}
-                                  className="shrink-0 bg-teal-50 border border-teal-200 rounded-lg text-[11px] font-black text-teal-700 px-1.5"
-                                  title={ar ? "قوالب جاهزة" : "Ready-made templates"}
-                                >
-                                  <option value="">📋 {ar ? "قوالب" : "Templates"}</option>
-                                  <optgroup label={ar ? "الشرائح" : "Slats"}>
-                                    {SLAT_TEMPLATES.map((t, ti) => <option key={`s${ti}`} value={t.text}>{t.label}</option>)}
-                                  </optgroup>
-                                  <optgroup label={ar ? "المحركات" : "Motors"}>
-                                    {MOTOR_TEMPLATES.map((t, ti) => <option key={`m${ti}`} value={t.text}>{t.label}</option>)}
-                                  </optgroup>
-                                </select>
-                              )}
-                            </div>
-                          </td>
-                        );
-                      })}
-                      <td className="p-1 border-b border-slate-100"><input type="number" placeholder={ar ? "الكمية" : "Qty"} className="w-full min-w-[100px] bg-white border border-slate-200 rounded-lg px-3 py-2.5 text-sm font-bold" value={it.qty || ""} onChange={(e) => setRow(i, (row) => ({ ...row, qty: parseFloat(e.target.value) || 0 }))} /></td>
-                      <td className="p-1 border-b border-slate-100"><input type="number" placeholder={ar ? "السعر" : "Price"} className="w-full min-w-[110px] bg-white border border-slate-200 rounded-lg px-3 py-2.5 text-sm font-bold" value={it.price || ""} onChange={(e) => setRow(i, (row) => ({ ...row, price: parseFloat(e.target.value) || 0 }))} /></td>
-                      <td className="p-1 border-b border-slate-100"><button type="button" onClick={() => delRow(i)} className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 size={13} /></button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="text-sm font-black text-slate-800">{ar ? "بنود العرض" : "Quote items"} <span className="text-slate-400 font-bold text-xs">({form.v.items.length})</span></div>
+              <label className="flex items-center gap-1.5 text-[11px] font-black text-slate-500">{ar ? "قوالب نشاط:" : "Templates for:"}
+                <select value={trade.key} onChange={(e) => onTradeKey(e.target.value)} className="bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-black text-slate-700">
+                  {TRADES.map((t) => <option key={t.key} value={t.key}>{t.emoji} {t.ar}</option>)}
+                </select>
+              </label>
             </div>
-            <button type="button" onClick={addRow} className="px-3 py-2 rounded-xl text-xs font-black border border-slate-200 bg-white text-slate-700 cursor-pointer flex items-center gap-1"><Plus size={13} />{ar ? "إضافة بند" : "Add row"}</button>
+            <div className="space-y-2.5" data-quote-items>
+              {form.v.items.map((it, i) => (
+                <div key={it.id} className="border border-slate-200 rounded-2xl p-3 bg-slate-50/60 space-y-2.5" data-quote-item>
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-6 h-6 rounded-lg bg-teal-600 text-white text-[11px] font-black flex items-center justify-center shrink-0">{i + 1}</span>
+                    <span className="text-xs font-black text-slate-700 flex-1 truncate">{ar ? "بند" : "Item"} {i + 1}</span>
+                    <button type="button" onClick={() => { setPicker(i); setPickQ(""); }} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-50 border border-teal-200 text-teal-700 text-[11px] font-black cursor-pointer"><LayoutTemplate size={13} />{ar ? "قوالب جاهزة" : "Templates"}</button>
+                    <button type="button" onClick={() => saveAsTemplate(i)} title={ar ? "حفظ كقالب" : "Save as template"} className="p-1.5 rounded-lg text-slate-500 hover:bg-white cursor-pointer"><BookmarkPlus size={15} /></button>
+                    <button type="button" onClick={() => dupRow(i)} title={ar ? "تكرار البند" : "Duplicate"} className="p-1.5 rounded-lg text-slate-500 hover:bg-white cursor-pointer"><Copy size={14} /></button>
+                    {form.v.items.length > 1 && <button type="button" onClick={() => delRow(i)} title={ar ? "حذف البند" : "Delete"} className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 size={14} /></button>}
+                  </div>
+                  <div>
+                    <label className={lbl}>{descCol}</label>
+                    <textarea rows={3} placeholder={ar ? "اكتب وصف البند أو اختار من «قوالب جاهزة»" : "Describe the item or pick a template"} className={`${inp} leading-relaxed`} value={it.cells[descCol] || ""} onChange={(e) => setRow(i, (row) => ({ ...row, cells: { ...row.cells, [descCol]: e.target.value } }))} />
+                  </div>
+                  {otherCols.length > 0 && (
+                    <div className="grid grid-cols-2 gap-2">
+                      {otherCols.map((c) => (
+                        <div key={c}><label className={lbl}>{c}</label><input list={`qds-${cols.indexOf(c)}`} className={inp} value={it.cells[c] || ""} onChange={(e) => setRow(i, (row) => ({ ...row, cells: { ...row.cells, [c]: e.target.value } }))} /></div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-3 gap-2 items-end">
+                    <div><label className={lbl}>{ar ? "الكمية" : "Qty"}</label><input type="number" inputMode="decimal" className={`${inp} text-center`} value={it.qty || ""} onChange={(e) => setRow(i, (row) => ({ ...row, qty: parseFloat(e.target.value) || 0 }))} /></div>
+                    <div><label className={lbl}>{ar ? `السعر (${currency})` : `Price (${currency})`}</label><input type="number" inputMode="decimal" className={`${inp} text-center`} value={it.price || ""} onChange={(e) => setRow(i, (row) => ({ ...row, price: parseFloat(e.target.value) || 0 }))} /></div>
+                    <div><label className={lbl}>{ar ? "الإجمالي" : "Total"}</label><div className="bg-white border border-teal-200 rounded-xl px-3 py-2 text-xs font-black text-teal-700 text-center">{fmt(it.qty * it.price)}</div></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <button type="button" onClick={addRow} className="w-full px-3 py-2.5 rounded-xl text-xs font-black border-2 border-dashed border-teal-300 bg-teal-50/40 text-teal-700 cursor-pointer flex items-center justify-center gap-1"><Plus size={14} />{ar ? "إضافة بند" : "Add item"}</button>
             <div className="text-end text-sm font-black text-slate-700">{ar ? "الإجمالي التقديري" : "Estimated total"}: <span className="text-teal-700">{fmt(Math.max(0, form.v.items.reduce((a, it) => a + it.qty * it.price, 0) - (parseFloat(form.v.discount) || 0)))} {currency}</span></div>
 
             <div className="border border-slate-200 rounded-xl p-3 space-y-2.5 bg-slate-50/60">
@@ -468,6 +477,48 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
 
             <div><label className={lbl}>{ar ? "ملاحظات" : "Notes"}</label><textarea rows={2} className={inp} value={form.v.notes} onChange={(e) => setForm({ ...form, v: { ...form.v, notes: e.target.value } })} /></div>
             {err && <div className="text-xs font-bold text-rose-600">{err}</div>}
+            {picker !== null && (
+              <div className="fixed inset-0 z-[90] bg-slate-900/50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => setPicker(null)}>
+                <div className="bg-white w-full sm:max-w-lg max-h-[85vh] rounded-t-3xl sm:rounded-3xl flex flex-col" onClick={(e) => e.stopPropagation()} dir={ar ? "rtl" : "ltr"} data-template-picker>
+                  <div className="p-4 border-b border-slate-100 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-sm font-black text-slate-800 flex items-center gap-1.5"><LayoutTemplate size={16} className="text-teal-600" />{ar ? `قوالب جاهزة — بند ${picker + 1}` : `Templates — item ${picker + 1}`}</h4>
+                      <button type="button" onClick={() => setPicker(null)} aria-label={ar ? "إغلاق" : "Close"} className="p-1.5 text-slate-400 cursor-pointer"><X size={18} /></button>
+                    </div>
+                    <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+                      {TRADES.map((t) => (
+                        <button key={t.key} type="button" onClick={() => onTradeKey(t.key)} className={`shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-black border cursor-pointer ${t.key === trade.key ? "bg-teal-600 text-white border-teal-600" : "bg-white text-slate-600 border-slate-200"}`}>{t.emoji} {t.ar}</button>
+                      ))}
+                    </div>
+                    <div className="relative"><Search size={14} className="absolute top-2.5 start-3 text-slate-400" /><input autoFocus value={pickQ} onChange={(e) => setPickQ(e.target.value)} placeholder={ar ? "ابحث في القوالب…" : "Search templates…"} className={`${inp} ps-8`} /></div>
+                  </div>
+                  <div className="overflow-y-auto p-3 space-y-3">
+                    {[{ name: ar ? "⭐ قوالبي المحفوظة" : "⭐ My templates", items: myTemplates, mine: true }, ...trade.groups.map((g) => ({ ...g, mine: false }))].map((g) => {
+                      const items = g.items.filter((t) => !pickQ || (t.label + t.text).includes(pickQ));
+                      if (!items.length) return null;
+                      return (
+                        <div key={g.name}>
+                          <div className="text-[11px] font-black text-slate-400 mb-1.5">{g.name}</div>
+                          <div className="space-y-1.5">
+                            {items.map((t) => (
+                              <div key={t.label + t.text.slice(0, 20)} className="flex items-stretch gap-1">
+                                <button type="button" onClick={() => pickTemplate(t)} className="flex-1 text-start border border-slate-200 hover:border-teal-400 hover:bg-teal-50/50 rounded-xl p-2.5 cursor-pointer">
+                                  <div className="text-xs font-black text-slate-800">{t.label}{t.price ? <span className="text-teal-700 ms-1.5">{fmt(t.price)} {currency}</span> : null}</div>
+                                  <div className="text-[11px] font-bold text-slate-500 mt-0.5 line-clamp-2">{t.text}</div>
+                                </button>
+                                {g.mine && <button type="button" onClick={() => onMyTemplates(myTemplates.filter((x) => x !== t))} title={ar ? "حذف القالب" : "Delete"} className="px-2 rounded-xl text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 size={13} /></button>}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {!myTemplates.length && !pickQ && <p className="text-[11px] font-bold text-slate-400 text-center">{ar ? "💡 اكتب وصف بند بطريقتك واضغط 🔖 علشان تحفظه في «قوالبي» وتستخدمه تاني." : "Tip: save your own wording with 🔖."}</p>}
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="flex justify-end gap-2 pt-1"><button type="button" onClick={() => setForm(null)} className="px-4 py-2.5 rounded-xl text-xs font-black border border-slate-200 text-slate-600 cursor-pointer">{ar ? "إلغاء" : "Cancel"}</button><button type="button" onClick={save} className="px-5 py-2.5 rounded-xl text-xs font-black bg-teal-600 text-white cursor-pointer">{ar ? "حفظ" : "Save"}</button></div>
           </div>
         </div>
