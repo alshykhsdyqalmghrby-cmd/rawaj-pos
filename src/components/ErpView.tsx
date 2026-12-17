@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from "react";
 import { Plus, Trash2, Printer, Download, Check, X, Wallet, Search, AlertTriangle, CalendarClock, PackageCheck } from "lucide-react";
-import type { Product, Debt, Supplier, PurchaseOrder, Employee, AttendanceLog, Sale, SaleReturn, StoreCustomer, StockTake } from "../types";
+import type { Product, Debt, Supplier, PurchaseOrder, Employee, AttendanceLog, Sale, SaleReturn, StoreCustomer, StockTake, Settings } from "../types";
+import { printClassicInvoice, sellerFromSettings, saleLines } from "../utils/classicInvoice";
 import type { ErpData, DocLine, CreditInvoice, InstallmentPlan, PurchaseRequest, PurchaseReturn, StockAdjustment, AdjReason, PayrollRun, PayrollRow, LeaveRequest, LeaveType } from "../utils/erpTypes";
 import { ADJ_REASON_AR, LEAVE_AR } from "../utils/erpTypes";
-import QRCode from "qrcode";
 
 export type ErpPage = "credit_invoices" | "installments" | "aging" | "purchase_orders" | "purchase_returns" | "stock_adjust" | "stock_moves" | "stock_valuation" | "payroll" | "leaves";
 
@@ -41,6 +41,7 @@ interface Props {
   address?: string;
   logoUrl?: string;
   lang: string;
+  settings?: Settings; // seller identity for the classic A4 invoice
 }
 
 const fmt = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -176,13 +177,19 @@ export const ErpView: React.FC<Props> = (props) => {
   };
   const printInvoice = async (inv: CreditInvoice) => {
     const st = ciStatus(inv);
-    const qrImg = inv.zatca?.qr ? await QRCode.toDataURL(inv.zatca.qr, { width: 220, margin: 1, errorCorrectionLevel: "M" }).catch(() => "") : "";
-    const rows = inv.items.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.name)}</td><td>${l.qty}</td><td>${fmt(l.price)}</td><td>${fmt(l.qty * l.price)}</td></tr>`).join("");
-    printHtml(inv.num, `${header(`${inv.zatca?.profile === "simplified" ? "فاتورة ضريبية مبسطة" : "فاتورة ضريبية"} — بيع آجل ${inv.num}`)}${qrImg ? `<img src="${qrImg}" style="position:absolute;top:18mm;left:14mm;width:30mm;height:30mm"/>` : ""}
-      <table><tr><td>العميل: <b>${esc(inv.customer)}</b>${inv.phone ? ` — ${esc(inv.phone)}` : ""}${inv.vat ? `<br/>الرقم الضريبي: ${esc(inv.vat)}` : ""}</td><td>تاريخ الفاتورة: ${inv.date}<br/>تاريخ الاستحقاق: <b>${inv.dueDate}</b></td></tr></table>
-      <table><thead><tr><th>#</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>
-      <table class="tot"><tr><td>الخصم</td><td>${fmt(inv.discount)}</td></tr><tr><td>الإجمالي قبل الضريبة</td><td>${fmt(inv.sub)}</td></tr><tr><td>ضريبة القيمة المضافة ${inv.taxRate}%</td><td>${fmt(inv.tax)}</td></tr><tr><td>الإجمالي شامل الضريبة</td><td>${fmt(inv.total)} ${esc(cur)}</td></tr><tr><td>المدفوع</td><td>${fmt(st.paid)}</td></tr><tr><td>المتبقي</td><td>${fmt(st.rem)} ${esc(cur)}</td></tr></table>
-      ${inv.notes ? `<p>ملاحظات: ${esc(inv.notes)}</p>` : ""}<p class="muted" style="margin-top:30px">توقيع المستلم: ____________________</p>`);
+    const lines = saleLines(inv.items.map((l) => ({ name: l.name, qty: l.qty, price: l.price, unit: (l as any).unit })), priceIncludesTax, inv.taxRate);
+    const grossEx = lines.reduce((a, l) => a + l.qty * l.price, 0);
+    const b = (inv as any).buyer as { street?: string; building?: string; district?: string; city?: string } | undefined;
+    const seller = props.settings ? sellerFromSettings(props.settings) : { nameAr: storeName, vat: vatNum, address, logo: logoUrl };
+    await printClassicInvoice(seller, {
+      title: inv.zatca?.profile === "simplified" ? "فاتورة ضريبية مبسطة" : "فاتورة ضريبية",
+      number: inv.zatca?.id || inv.num, date: inv.date, payment: `آجل — الاستحقاق ${inv.dueDate}`,
+      customer: inv.customer, customerVat: inv.vat, customerPhone: inv.phone,
+      customerAddress: b ? [b.street, b.building, b.district, b.city].filter(Boolean).join("، ") : "",
+      lines, taxRate: inv.taxRate, discount: Math.max(0, r2(grossEx - inv.sub)),
+      sub: inv.sub, vat: inv.tax, total: inv.total, paid: st.paid, qr: inv.zatca?.qr,
+      ref: inv.notes ? `ملاحظات: ${inv.notes}` : undefined
+    }, cur);
   };
   const askPay = (debtId: number, max: number, note: string) => {
     const v = window.prompt(ar ? `المبلغ المحصّل (المتبقي ${fmt(max)})` : `Amount (remaining ${fmt(max)})`, String(r2(max)));

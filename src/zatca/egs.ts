@@ -54,7 +54,7 @@ export interface EInvoice {
   qr: string;
   kind: Z.DocKind;
   profile: Z.Profile;
-  source: "pos" | "return" | "credit_invoice" | "credit_note" | "debit_note";
+  source: "pos" | "return" | "credit_invoice" | "credit_note" | "debit_note" | "project";
   ref: string; // sale number / return id / credit invoice number
   billingRef?: string;
   total: number;
@@ -63,6 +63,8 @@ export interface EInvoice {
   status: EStatus;
   messages?: string[];
   attempts: number;
+  /** what the printed copy shows: lines at their net (after-discount, before-VAT) unit price */
+  print?: { lines: { name: string; qty: number; unit: string; price: number }[]; sub: number; buyer?: string; buyerVat?: string; payment?: string; reason?: string };
   submittedAt?: string;
   env: Z.ZatcaEnv;
   device: string;
@@ -275,7 +277,14 @@ export function issue(tenant: string, z: ZatcaSettings, inp: IssueInput): EInvoi
   safeStorage.setItem(xmlKey(tenant, doc.id), s.xml);
   return {
     id: doc.id, uuid: doc.uuid, icv, hash: s.hash, qr: s.qr, kind: inp.kind, profile, source: inp.source, ref: inp.ref, billingRef: inp.billingRef,
-    total: s.totals.payable, vat: s.totals.vat, issuedAt: doc.issuedAt.toISOString(), status: "pending", attempts: 0, env: z.env, device: getDeviceId()
+    total: s.totals.payable, vat: s.totals.vat, issuedAt: doc.issuedAt.toISOString(), status: "pending", attempts: 0, env: z.env, device: getDeviceId(),
+    print: {
+      lines: [
+        ...inp.lines.map((l, i) => ({ name: l.name, qty: l.qty, unit: l.unit || "", price: l.qty ? Math.round((s.totals.lines[i]?.net ?? 0) / l.qty * 10000) / 10000 : 0 })),
+        ...(s.totals.charges ? [{ name: inp.charge?.reason || "رسوم إضافية", qty: 1, unit: "", price: s.totals.charges }] : [])
+      ],
+      sub: s.totals.taxExcl, buyer: inp.buyer?.name, buyerVat: inp.buyer?.vat, payment: inp.payment, reason: inp.reason
+    }
   };
 }
 

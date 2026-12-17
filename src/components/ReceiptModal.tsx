@@ -17,7 +17,8 @@ import {
   getSavedBluetoothPrinter,
   shareInvoiceViaBluetooth
 } from "../utils/bluetoothPrinter";
-import { printReceiptElement, printHtmlDocument, factoryInvoiceHtml } from "../utils/printEngine";
+import { printReceiptElement, printHtmlDocument } from "../utils/printEngine";
+import { printClassicInvoice, sellerFromSettings, saleLines, type CIDoc } from "../utils/classicInvoice";
 import { numberToArabicWords } from "../utils/tafqeet";
 import { BluetoothPrinterModal } from "./BluetoothPrinterModal";
 
@@ -533,29 +534,31 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
   const paymentMethodAr = (m?: string) => (m === "cash" ? "نقداً" : m === "card" ? "شبكة" : m === "credit" || m === "debt" ? "آجل" : (m || "نقداً"));
 
+  // A4 tax invoice in the approved classic design, with this store's logo and the e-invoice QR
+  const classicDoc = (): CIDoc | null => {
+    if (!sale) return null;
+    const rate = sale.items[0]?.taxRate ?? settings?.taxRate ?? 15;
+    const lines = saleLines(sale.items as any, !!settings?.priceIncludesTax, rate);
+    const grossEx = lines.reduce((a, l) => a + l.qty * l.price, 0);
+    const standard = sale.zatca ? sale.zatca.profile === "standard" : !!sale.customerVat;
+    return {
+      title: standard ? "فاتورة ضريبية" : "فاتورة ضريبية مبسطة",
+      number: sale.zatca?.id || sale.num,
+      date: sale.date,
+      payment: paymentMethodAr(sale.method),
+      customer: (sale.customerOrg || sale.customer || "").replace(/\s*\([\d+\s]{6,}\)\s*$/, ""),
+      customerVat: sale.customerVat, customerPhone: sale.customerPhone,
+      lines, taxRate: rate,
+      discount: Math.max(0, Math.round((grossEx - (sale.sub || 0)) * 100) / 100), extra: sale.extra || 0,
+      sub: sale.sub, vat: sale.tax, total: sale.total,
+      paid: sale.method === "credit" ? 0 : sale.total,
+      qr: sale.zatca?.qr
+    };
+  };
   const handlePrintA4 = () => {
-    if (!sale) return;
-    const { body, styles } = factoryInvoiceHtml({
-      sellerNameAr: storeName,
-      crNumber: settings?.crNumber,
-      vatNumber: vatNum,
-      invoiceNo: sale.num,
-      invoiceTypeAr: sale.customerVat ? "فاتورة ضريبية" : "فاتورة ضريبية مبسطة",
-      paymentMethodAr: paymentMethodAr(sale.method),
-      dateStr: new Date(sale.date).toLocaleDateString("en-GB"),
-      customerName: sale.customer,
-      customerVatNumber: sale.customerVat,
-      items: sale.items.map((it) => ({ name: it.name, qty: it.qty, unit: it.unit || (isRtl ? "قطعة" : "pc"), price: it.price })),
-      discount: sale.disc || 0,
-      addition: sale.extra || 0,
-      taxRate: sale.items[0]?.taxRate ?? 15,
-      paidAmount: sale.paidAmount ?? sale.total,
-      totalWords: numberToArabicWords(sale.total, getTranslatedCurrency(currency, "ar") || "ريال"),
-      address,
-      currency,
-      termsAr: settings?.invoiceTermsAr,
-    });
-    printHtmlDocument(body, { title: `فاتورة ${sale.num}`, isRtl: true, extraStyles: styles });
+    const d = classicDoc();
+    if (!d || !settings) return;
+    void printClassicInvoice({ ...sellerFromSettings(settings), nameAr: storeName || settings.storeName, vat: vatNum || settings.vatNum, address: address || settings.address }, d, getTranslatedCurrency(currency, "ar") || currency);
   };
 
   const handlePrint = async () => {

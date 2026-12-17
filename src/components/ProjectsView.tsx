@@ -4,12 +4,13 @@ import { brandFooterHtml } from "../utils/brand";
 import { printHtmlDocument, renderDocTable, docStylesFor, getDocTemplate } from "../utils/printEngine";
 import { downloadHtmlAsPdf } from "../utils/pdfExport";
 import { useDocTemplate } from "../utils/docTemplateHook";
-import type { BizData, Project, ProjectStatus, Milestone } from "../utils/bizTypes";
+import type { BizData, Project, ProjectStatus, Milestone, ProjectPayment } from "../utils/bizTypes";
 
 export interface TeamPerson { id: number; name: string }
 interface Props {
   page: "projects" | "milestones"; data: BizData; onChange: (d: BizData) => void; currency: string; lang: string;
   onNavigate: (p: string) => void; team: TeamPerson[]; myId: number | null; clients: { name: string; phone?: string }[]; officeName: string; isEngineering: boolean; logoUrl?: string;
+  onInvoicePayment?: (p: Project, payment: ProjectPayment, n: number) => void; // issue/print the tax invoice of a received payment
 }
 const fmt = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const STATUS: Record<ProjectStatus, { ar: string; cls: string }> = {
@@ -29,7 +30,7 @@ const addDays = (n: number) => iso(new Date(Date.now() + n * 864e5));
 const dueOf = (p: Project) => p.budget + (p.costs || []).reduce((a, x) => a + x.amount, 0) - p.paid;
 const emptyForm = () => ({ no: "", title: "", client: "", clientPhone: "", location: "", type: "", stage: STAGES[0], priority: "normal" as "normal" | "high", managerId: "", budget: "", opened: today(), notes: "" });
 
-export const ProjectsView: React.FC<Props> = ({ page, data, onChange, currency, lang, onNavigate, team, myId, clients, officeName, isEngineering, logoUrl }) => {
+export const ProjectsView: React.FC<Props> = ({ page, data, onChange, currency, lang, onNavigate, team, myId, clients, officeName, isEngineering, logoUrl, onInvoicePayment }) => {
   const ar = lang === "ar";
   const TYPES = isEngineering ? TYPES_E : TYPES_C;
   const managerLabel = isEngineering ? (ar ? "المهندس المسؤول" : "Engineer") : (ar ? "مشرف المشروع" : "Supervisor");
@@ -272,8 +273,10 @@ export const ProjectsView: React.FC<Props> = ({ page, data, onChange, currency, 
                           <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
                             <div className="flex justify-between text-xs font-black"><span>{budgetLabel}</span><span>{fmt(p.budget)} {currency}</span></div>
                             <div className="flex justify-between text-xs font-black text-emerald-700"><span>{ar ? "المحصّل" : "Paid"}</span><span>{fmt(p.paid)}</span></div>
-                            {(p.payments || []).map((x) => (
-                              <div key={x.id} className="flex items-center justify-between text-[11px] font-bold text-slate-600 border-t border-slate-100 pt-1.5"><span>{x.date}{x.note ? ` — ${x.note}` : ""}</span><span className="flex items-center gap-2">{fmt(x.amount)}<button type="button" onClick={() => delPayment(p, x.id)} className="text-rose-400 cursor-pointer"><X size={12} /></button></span></div>
+                            {(p.payments || []).map((x, n) => (
+                              <div key={x.id} className="flex items-center justify-between text-[11px] font-bold text-slate-600 border-t border-slate-100 pt-1.5"><span>{x.date}{x.note ? ` — ${x.note}` : ""}{x.invoice && <span className="ms-1.5 text-[10px] text-emerald-700">({x.invoice.id})</span>}</span><span className="flex items-center gap-2">{fmt(x.amount)}
+                                {onInvoicePayment && <button type="button" data-pay-invoice onClick={() => onInvoicePayment(p, x, n + 1)} className="px-2 py-0.5 rounded-lg border border-teal-200 bg-teal-50 text-teal-700 text-[10px] font-black cursor-pointer flex items-center gap-1"><Printer size={11} />{x.invoice ? (ar ? "طباعة الفاتورة" : "Print invoice") : (ar ? "فاتورة ضريبية" : "Tax invoice")}</button>}
+                                {!x.invoice && <button type="button" onClick={() => delPayment(p, x.id)} className="text-rose-400 cursor-pointer"><X size={12} /></button>}</span></div>
                             ))}
                             <div className="flex gap-1.5 pt-1"><input className={inp} type="number" placeholder={ar ? "مبلغ الدفعة" : "Amount"} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /><input className={inp} placeholder={ar ? "ملاحظة" : "Note"} value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} /><button type="button" onClick={() => addPayment(p)} className="px-3 rounded-xl bg-teal-600 text-white text-xs font-black cursor-pointer shrink-0">{ar ? "تسجيل" : "Add"}</button></div>
                           </div>

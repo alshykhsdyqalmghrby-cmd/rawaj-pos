@@ -110,7 +110,10 @@ import { MAIN_BRANCH_ID, applyBranchDelta, transferStock, setBranchCount, branch
 import { employeePages, canAccess, PERMISSION_PAGES } from "./utils/permissions";
 import { controlsOf, pageEnabled, customerBalance, r2 } from "./utils/controls";
 import { ControlCenterView } from "./components/ControlCenterView";
+import { InvoiceSettingsView } from "./components/InvoiceSettingsView";
 import { defaultTradeKey } from "./utils/quoteTemplates";
+import { printClassicInvoice, printEInvoice, sellerFromSettings } from "./utils/classicInvoice";
+import type { Project, ProjectPayment } from "./utils/bizTypes";
 import { lastBackupAt, saveLocalSnapshot } from "./utils/backupManager";
 import type { HealthData } from "./utils/healthCheck";
 import type { SaleReturn, Quote, StockTake, AuditEntry } from "./types";
@@ -2771,7 +2774,33 @@ export default function App() {
       return null;
     }
   };
+  /** tax invoice for a received project payment (contracting / engineering): signed for ZATCA when the
+   *  device is linked, then printed in the classic design. A payment that already has one is reprinted. */
+  const handleProjectInvoice = (p: Project, pay: ProjectPayment, n: number) => {
+    if (pay.invoice) {
+      const e = einvoices.find((x) => x.id === pay.invoice!.id);
+      if (e) { void printEInvoice(settings, e); return; }
+    }
+    const name = `${isEngineeringStore ? "أتعاب" : "دفعة"} رقم ${n} — ${p.title}${pay.note ? ` (${pay.note})` : ""}`;
+    const cust = customers.find((c) => c.name === p.client || (!!p.clientPhone && (c.phone || "").replace(/\D/g, "").endsWith((p.clientPhone || "").replace(/\D/g, "").slice(-8))));
+    const buyer = cust?.vatNumber ? EGS.buyerFromCustomer(cust.legalName || cust.name, cust.vatNumber, customers) : undefined;
+    const rec = issueEInvoice({ kind: "invoice", source: "project", ref: `${p.no || p.id}-${n}`, lines: [{ name, qty: 1, price: pay.amount, taxRate: settings.taxRate, unit: "دفعة" }], pricesIncludeTax: true, buyer, payment: "transfer", issuedAt: new Date() });
+    if (rec) {
+      setBiz((b) => ({ ...b, projects: b.projects.map((x) => (x.id !== p.id ? x : { ...x, payments: (x.payments || []).map((y) => (y.id === pay.id ? { ...y, invoice: { id: rec.id, qr: rec.qr, profile: rec.profile } } : y)) })) }));
+      void printEInvoice(settings, rec, { customer: p.client, customerPhone: p.clientPhone, customerAddress: p.location });
+      return;
+    }
+    // e-invoicing not linked yet: print the same design with a Phase 1 QR
+    const rate = settings.taxRate || 0, sub = r2(pay.amount / (1 + rate / 100));
+    void printClassicInvoice(sellerFromSettings(settings), {
+      title: cust?.vatNumber ? "فاتورة ضريبية" : "فاتورة ضريبية مبسطة", number: `PRJ-${p.no || p.id}-${n}`, date: pay.date, payment: "تحويل",
+      customer: p.client, customerPhone: p.clientPhone, customerVat: cust?.vatNumber, customerAddress: p.location,
+      lines: [{ name, qty: 1, unit: "دفعة", price: sub }], taxRate: rate, sub, vat: r2(pay.amount - sub), total: pay.amount, paid: pay.amount
+    }, settings.currency);
+  };
+
   /** إشعار مدين: an extra amount on an issued invoice (price difference, added charge). The invoice itself is never edited. */
+  const isEngineeringStore = activityOf(settings.storeType).key === "engineering";
   const handleDebitNote = (orig: EGS.EInvoice, amount: number, reason: string) => {
     const sale = sales.find((x) => x.zatca?.id === orig.id || x.num === orig.ref);
     const ci = erp.creditInvoices.find((x: any) => x.zatca?.id === orig.id || x.num === orig.ref) as any;
@@ -3807,7 +3836,7 @@ export default function App() {
           )}
 
           {(activePage === "projects" || activePage === "milestones") && (
-            <ProjectsView page={activePage as any} data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} team={employees.filter((e) => e.active !== false).map((e) => ({ id: e.id, name: e.name }))} myId={activeEmpId} clients={customers.map((c: any) => ({ name: c.name, phone: c.phone }))} officeName={settings.storeName || ""} isEngineering={activityOf(settings.storeType).key === "engineering"} logoUrl={settings.logoUrl} />
+            <ProjectsView page={activePage as any} data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} team={employees.filter((e) => e.active !== false).map((e) => ({ id: e.id, name: e.name }))} myId={activeEmpId} clients={customers.map((c: any) => ({ name: c.name, phone: c.phone }))} officeName={settings.storeName || ""} isEngineering={activityOf(settings.storeType).key === "engineering"} logoUrl={settings.logoUrl} onInvoicePayment={handleProjectInvoice} />
           )}
 
           {(activePage === "patients" || activePage === "appointments") && (
@@ -3834,6 +3863,9 @@ export default function App() {
               onDebitNote={handleDebitNote}
               lang={currentLang}
             />
+          )}
+          {activePage === "invoice_settings" && (
+            <InvoiceSettingsView settings={settings} onSettings={setSettings} onNavigate={handleNavigateSafely} />
           )}
           {activePage === "control_center" && currentTenant && (
             <ControlCenterView
@@ -3875,6 +3907,7 @@ export default function App() {
               address={settings.address}
               logoUrl={settings.logoUrl}
               lang={currentLang}
+              settings={settings}
             />
           )}
 
@@ -4223,6 +4256,8 @@ export default function App() {
                     <span className="text-[11px] text-slate-500 block font-bold">{t.addressLabel}</span>
                     <input type="text" value={settings.address} onChange={(e) => setSettings({ ...settings, address: e.target.value })} className="w-full bg-bg-input border border-slate-500 px-3 py-2 rounded-xl text-xs" />
                   </div>
+
+                  <button type="button" data-open-invoice-settings onClick={() => handleNavigateSafely("invoice_settings")} className="w-full mt-2 px-3 py-2.5 rounded-xl border-2 border-dashed border-teal-300 bg-teal-50/50 text-teal-700 text-xs font-black cursor-pointer">🧾 {currentLang === "ar" ? "ضبط الفاتورة المطبوعة (الأجزاء، الشروط، الألوان) ←" : "Invoice setup →"}</button>
 
                   {/* Multi-lingual Selector */}
                   <div className="space-y-1 pt-2 border-t border-neutral-900/40">

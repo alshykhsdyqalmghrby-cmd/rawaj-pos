@@ -310,6 +310,11 @@ export interface Settings {
   quoteColumns?: string[]; // custom BOQ-style columns for construction/engineering price quotes
   businessSpecialty?: string; // owner-editable display label (e.g. "الألمنيوم والشتر") shown instead of the generic, locked activity name
   invoiceTermsAr?: string[]; // numbered return/terms lines printed on the detailed A4 invoice
+  storeNameEn?: string; // company name in English, printed on the left of the A4 invoice header
+  storePhone?: string; // printed in the invoice footer next to the address
+  invoiceActivityAr?: string; // activity line under the name (e.g. "شتر & ألمنيوم & نوافذ")
+  invoiceActivityEn?: string;
+  invoiceLayout?: Partial<import("./utils/classicInvoice").CILayout>; // ضبط الفاتورة: which optional parts are printed
   controls?: Partial<import("./utils/controls").ControlSettings>; // owner switches per section (مركز التحكم)
 }
 

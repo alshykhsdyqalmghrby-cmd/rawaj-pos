@@ -74,8 +74,8 @@ export function renderDocTable(columns: DocTableColumn[], rows: string[][], foot
  * `bodyHtml` should be just the inner body markup (no <html>/<head>/<body> tags) and
  * any <style> rules specific to this document can be passed via `extraStyles`.
  */
-export function printHtmlDocument(bodyHtml: string, options: { title?: string; isRtl?: boolean; extraStyles?: string } = {}): boolean {
-  const { title = "طباعة", isRtl = true, extraStyles = "" } = options;
+export function printHtmlDocument(bodyHtml: string, options: { title?: string; isRtl?: boolean; extraStyles?: string; head?: string } = {}): boolean {
+  const { title = "طباعة", isRtl = true, extraStyles = "", head = "" } = options;
   try {
     const existingFrame = document.getElementById("barq-doc-print-frame");
     if (existingFrame) existingFrame.remove();
@@ -106,6 +106,7 @@ export function printHtmlDocument(bodyHtml: string, options: { title?: string; i
 <head>
   <meta charset="utf-8" />
   <title>${title}</title>
+  ${head}
   <style>
     @page { size: A4; margin: 14mm; }
     *, *::before, *::after { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -120,7 +121,15 @@ export function printHtmlDocument(bodyHtml: string, options: { title?: string; i
 </html>`);
     frameDoc.close();
 
-    setTimeout(() => {
+    // wait for web fonts and images (logo, QR) so the first print isn't missing them
+    const ready = Promise.race([
+      Promise.all([
+        (frameDoc as any).fonts?.ready ?? Promise.resolve(),
+        ...Array.from(frameDoc.images).map((img) => (img.complete ? Promise.resolve() : new Promise((r) => { img.onload = img.onerror = () => r(null); })))
+      ]),
+      new Promise((r) => setTimeout(r, 2500))
+    ]);
+    ready.then(() => setTimeout(() => {
       try {
         const win = printFrame.contentWindow;
         if (win) { win.focus(); win.print(); }
@@ -130,7 +139,7 @@ export function printHtmlDocument(bodyHtml: string, options: { title?: string; i
       setTimeout(() => {
         try { if (printFrame && printFrame.parentNode) printFrame.parentNode.removeChild(printFrame); } catch (_) {}
       }, 3000);
-    }, 250);
+    }, 150));
 
     return true;
   } catch (err) {

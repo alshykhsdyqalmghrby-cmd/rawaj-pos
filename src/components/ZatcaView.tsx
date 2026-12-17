@@ -3,6 +3,7 @@ import { ShieldCheck, Link2, RefreshCw, Download, AlertTriangle, CheckCircle2, C
 import * as EGS from "../zatca/egs";
 import type { ZatcaEnv } from "../zatca/einvoice";
 import type { Settings } from "../types";
+import { printEInvoice } from "../utils/classicInvoice";
 
 interface Props {
   tenant: string;
@@ -20,6 +21,7 @@ const card = "bg-white border border-slate-200 rounded-2xl";
 const ENV_AR: Record<ZatcaEnv, string> = { sandbox: "بيئة المطورين (تجربة فقط)", simulation: "بوابة المحاكاة (تجربة رسمية)", production: "الإنتاج (فواتير حقيقية)" };
 
 export const ZatcaView: React.FC<Props> = ({ tenant, settings, onSettings, einvoices, onRetry, onRequeue, onDebitNote }) => {
+  const printEDoc = (e: EGS.EInvoice) => { void printEInvoice(settings, e); };
   const z: EGS.ZatcaSettings = { ...EGS.EMPTY_ZATCA, legalName: settings.storeName || "", vat: settings.vatNum || "", crn: settings.crNumber || "", ...(settings.zatca || {}) };
   const set = (patch: Partial<EGS.ZatcaSettings>) => {
     const nz = { ...z, ...patch };
@@ -182,6 +184,7 @@ export const ZatcaView: React.FC<Props> = ({ tenant, settings, onSettings, einvo
                         onDebitNote(e, amount, reason.trim());
                       }} className="ms-1 text-[10px] font-black text-amber-700 cursor-pointer">إشعار مدين</button>
                     )}
+                    <button type="button" onClick={() => printEDoc(e)} className="ms-1 text-[10px] font-black text-slate-600 cursor-pointer">طباعة</button>
                   </td>
                 </tr>
               ))}

@@ -13,7 +13,7 @@ export interface Account { id: number; code: string; name: string; type: Account
 export interface JournalLine { accountId: number; debit: number; credit: number }
 export interface JournalEntry { id: number; date: string; memo: string; lines: JournalLine[]; auto?: boolean; source?: string }
 export type ProjectStatus = "planned" | "active" | "completed" | "cancelled";
-export interface ProjectPayment { id: number; date: string; amount: number; note?: string }
+export interface ProjectPayment { id: number; date: string; amount: number; note?: string; invoice?: { id: string; qr?: string; profile?: "simplified" | "standard" } } // invoice: the tax invoice issued for this payment
 export interface ProjectCost { id: number; date: string; desc: string; amount: number }
 export interface ProjectNote { id: number; date: string; text: string }
 export interface Milestone { id: number; projectId: number; date: string; time?: string; title: string; done: boolean; note?: string }
