@@ -41,7 +41,7 @@ export const PERMISSION_PAGES: { key: string; ar: string; en: string }[] = [
   { key: "ledger", ar: "دفتر الأستاذ", en: "General ledger" },
   { key: "income_statement", ar: "قائمة الدخل", en: "Income statement" },
   { key: "balance_sheet", ar: "الميزانية العمومية", en: "Balance sheet" },
-  { key: "credit_invoices", ar: "البيع الآجل", en: "Credit invoices" },
+  { key: "credit_invoices", ar: "الفواتير الضريبية (نقدي/آجل)", en: "Tax invoices" },
   { key: "installments", ar: "الأقساط", en: "Installments" },
   { key: "aging", ar: "أعمار الديون", en: "Aging" },
   { key: "purchase_orders", ar: "أوامر الشراء", en: "Purchase orders" },

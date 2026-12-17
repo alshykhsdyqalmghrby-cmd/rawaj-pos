@@ -30,6 +30,8 @@ export function activityKey(storeType: string): ActivityKey {
 export const activityOf = (storeType: string): Activity => ACTIVITIES.find((a) => a.key === activityKey(storeType)) || ACTIVITIES[ACTIVITIES.length - 1];
 
 const LEGAL_HUB: Hub = { key: "legal", ar: "القضايا", en: "Cases", icon: "legal", pages: ["cases", "sessions"] };
+// contracting has no cashier screen, so its invoices get their own section at the top of the menu
+const INVOICES_HUB: Hub = { key: "tax_invoices", ar: "الفواتير", en: "Invoices", icon: "invoices", pages: ["credit_invoices"] };
 const FACTORY_HUB: Hub = { key: "factory", ar: "الإنتاج", en: "Production", icon: "factory", pages: ["recipes", "production"] };
 const ACCOUNTING_HUB: Hub = { key: "accounting", ar: "المحاسبة", en: "Accounting", icon: "accounting", pages: ["accounts", "journal", "ledger", "trial_balance", "income_statement", "balance_sheet"] };
 const PROJECTS_HUB: Hub = { key: "projects", ar: "المشاريع", en: "Projects", icon: "projects", pages: ["projects", "milestones"] };
@@ -59,7 +61,7 @@ function hubsForActivity(storeType: string): Hub[] {
     case "accounting":
       return [base("dashboard"), ACCOUNTING_HUB, withPages("sales", ["invoices", "sales_docs"]), PRODUCT_QUOTES_HUB, withPages("customers", ["customers", "statement"]), withPages("finance", ["expenses", "cashbox", "debts", "credit_invoices", "installments", "aging"]), base("hr"), withPages("reports", ["reports", "insights", "audit"]), base("system")];
     case "construction":
-      return [base("dashboard"), PROJECTS_HUB, QUOTES_HUB, base("purchases"), withPages("customers", ["customers", "statement"]), withPages("finance", ["expenses", "cashbox", "debts", "credit_invoices", "installments", "aging", "unified_payments"]), base("hr"), withPages("reports", ["reports", "audit"]), base("system")];
+      return [base("dashboard"), INVOICES_HUB, PROJECTS_HUB, QUOTES_HUB, base("purchases"), withPages("customers", ["customers", "statement"]), withPages("finance", ["expenses", "cashbox", "debts", "installments", "aging", "unified_payments"]), base("hr"), withPages("reports", ["reports", "audit"]), base("system")];
     case "engineering":
       // Engineering offices get the same project-style quote tool as construction
       // (scope of work / execution duration / payment terms / validity, BOQ-style

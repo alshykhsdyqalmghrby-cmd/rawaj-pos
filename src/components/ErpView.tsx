@@ -76,43 +76,54 @@ const printHtml = (title: string, body: string) => {
 const esc = (s: any) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
 
 /** Product lines editor shared by credit invoices, purchase orders and purchase returns. */
-const LinesEditor: React.FC<{ products: Product[]; lines: DocLine[]; onChange: (l: DocLine[]) => void; priceField: "price" | "cost"; ar: boolean }> = ({ products, lines, onChange, priceField, ar }) => {
+const LinesEditor: React.FC<{ products: Product[]; lines: DocLine[]; onChange: (l: DocLine[]) => void; priceField: "price" | "cost"; ar: boolean; freeText?: boolean }> = ({ products, lines, onChange, priceField, ar, freeText }) => {
   const [q, setQ] = useState("");
   const live = products.filter((p) => !p.is_deleted);
   const hits = q.trim() ? live.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()) || (p.barcode || "").includes(q.trim())).slice(0, 8) : [];
   const add = (p: Product) => {
     const ex = lines.find((l) => l.productId === p.id);
     if (ex) onChange(lines.map((l) => (l.productId === p.id ? { ...l, qty: l.qty + 1 } : l)));
-    else onChange([...lines, { productId: p.id, name: p.name, qty: 1, price: priceField === "price" ? p.price : p.cost || 0, cost: p.cost || 0 }]);
+    else onChange([...lines, { productId: p.id, name: p.name, qty: 1, price: priceField === "price" ? p.price : p.cost || 0, cost: p.cost || 0, unit: p.unit }]);
     setQ("");
   };
+  // contracting & services: an item that isn't a stocked product ("توريد وتركيب شباك شتر")
+  const addFree = (name = q.trim()) => { onChange([...lines, { productId: -(Date.now() + lines.length), name, qty: 1, price: 0, cost: 0, unit: "" }]); setQ(""); };
   const set = (i: number, patch: Partial<DocLine>) => onChange(lines.map((l, k) => (k === i ? { ...l, ...patch } : l)));
   return (
     <div className="space-y-2">
-      <div className="relative">
-        <Search size={13} className="absolute top-2.5 start-3 text-slate-400" />
-        <input className={`${inp} ps-8`} placeholder={ar ? "ابحث عن صنف بالاسم أو الباركود لإضافته" : "Search product"} value={q} onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && hits[0]) { e.preventDefault(); add(hits[0]); } }} />
-        {hits.length > 0 && (
-          <div className="absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-64 overflow-y-auto">
-            {hits.map((p) => <button key={p.id} type="button" onClick={() => add(p)} className="w-full text-start px-3 py-2 text-xs font-bold hover:bg-teal-50 flex justify-between cursor-pointer"><span>{p.emoji} {p.name}</span><span className="text-slate-400">{ar ? "متوفر" : "qty"} {p.qty} · {fmt(priceField === "price" ? p.price : p.cost || 0)}</span></button>)}
-          </div>
-        )}
-      </div>
-      {lines.length > 0 && (
-        <div className="border border-slate-100 rounded-xl overflow-x-auto">
-          <table className="w-full text-xs font-bold min-w-[480px]"><thead><tr className="bg-slate-50 text-slate-500"><th className="text-start px-2 py-1.5">{ar ? "الصنف" : "Item"}</th><th className="w-20">{ar ? "الكمية" : "Qty"}</th><th className="w-24">{priceField === "price" ? (ar ? "السعر" : "Price") : (ar ? "التكلفة" : "Cost")}</th><th className="w-24 text-end px-2">{ar ? "الإجمالي" : "Total"}</th><th className="w-8" /></tr></thead>
-            <tbody>{lines.map((l, i) => (
-              <tr key={l.productId} className="border-t border-slate-100">
-                <td className="px-2 py-1">{l.name}</td>
-                <td><input className={`${inp} !py-1`} type="number" min="0" step="any" value={l.qty} onChange={(e) => set(i, { qty: parseFloat(e.target.value) || 0 })} /></td>
-                <td><input className={`${inp} !py-1`} type="number" min="0" step="any" value={l.price} onChange={(e) => set(i, { price: parseFloat(e.target.value) || 0 })} /></td>
-                <td className="text-end px-2">{fmt(l.qty * l.price)}</td>
-                <td><button type="button" onClick={() => onChange(lines.filter((_, k) => k !== i))} className="text-rose-500 p-1 cursor-pointer"><X size={13} /></button></td>
-              </tr>))}
-            </tbody></table>
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search size={13} className="absolute top-2.5 start-3 text-slate-400" />
+          <input className={`${inp} ps-8`} placeholder={freeText ? (ar ? "اكتب البند أو ابحث عن صنف من المخزون" : "Type an item or search stock") : (ar ? "ابحث عن صنف بالاسم أو الباركود لإضافته" : "Search product")} value={q} onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (hits[0]) add(hits[0]); else if (freeText && q.trim()) addFree(); } }} />
+          {(hits.length > 0 || (freeText && q.trim())) && (
+            <div className="absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-64 overflow-y-auto">
+              {freeText && q.trim() && <button type="button" onClick={() => addFree()} className="w-full text-start px-3 py-2 text-xs font-black text-teal-700 hover:bg-teal-50 cursor-pointer border-b border-slate-100">+ {ar ? `إضافة «${q.trim()}» كبند` : `Add "${q.trim()}"`}</button>}
+              {hits.map((p) => <button key={p.id} type="button" onClick={() => add(p)} className="w-full text-start px-3 py-2 text-xs font-bold hover:bg-teal-50 flex justify-between cursor-pointer"><span>{p.emoji} {p.name}</span><span className="text-slate-400">{ar ? "متوفر" : "qty"} {p.qty} · {fmt(priceField === "price" ? p.price : p.cost || 0)}</span></button>)}
+            </div>
+          )}
         </div>
-      )}
+        {freeText && <button type="button" onClick={() => addFree("")} className="shrink-0 px-3 rounded-xl border-2 border-dashed border-teal-300 text-teal-700 text-xs font-black cursor-pointer">+ {ar ? "بند" : "Item"}</button>}
+      </div>
+      {lines.map((l, i) => (
+        <div key={l.productId} className="border border-slate-200 rounded-xl p-2.5 space-y-2 bg-slate-50/50" data-doc-line>
+          <div className="flex items-start gap-2">
+            <span className="w-6 h-6 rounded-lg bg-slate-700 text-white text-[11px] font-black flex items-center justify-center shrink-0 mt-1">{i + 1}</span>
+            {l.productId < 0
+              ? <textarea rows={2} className={`${inp} flex-1`} placeholder={ar ? "وصف البند، مثلًا: توريد وتركيب شباك شتر" : "Item description"} value={l.name} onChange={(e) => set(i, { name: e.target.value })} />
+              : <div className="flex-1 text-xs font-black text-slate-800 pt-1.5">{l.name}</div>}
+            <button type="button" aria-label={ar ? "حذف" : "Remove"} onClick={() => onChange(lines.filter((_, k) => k !== i))} className="text-rose-500 p-1 cursor-pointer"><X size={14} /></button>
+          </div>
+          {freeText && <input className={inp} placeholder={ar ? "ملاحظة تحت البند (اختياري) — مثلًا: ضمان المحرك 5 سنوات" : "Note under the item (optional)"} value={l.notes || ""} onChange={(e) => set(i, { notes: e.target.value })} />}
+          <div className={`grid ${freeText ? "grid-cols-4" : "grid-cols-3"} gap-2 items-end`}>
+            <label className="text-[10px] font-black text-slate-500">{ar ? "الكمية" : "Qty"}<input className={`${inp} text-center`} type="number" min="0" step="any" inputMode="decimal" value={l.qty} onChange={(e) => set(i, { qty: parseFloat(e.target.value) || 0 })} /></label>
+            {freeText && <label className="text-[10px] font-black text-slate-500">{ar ? "الوحدة" : "Unit"}<input className={`${inp} text-center`} list="erp-units" placeholder={ar ? "حبة" : "pc"} value={l.unit || ""} onChange={(e) => set(i, { unit: e.target.value })} /></label>}
+            <label className="text-[10px] font-black text-slate-500">{priceField === "price" ? (ar ? "السعر" : "Price") : (ar ? "التكلفة" : "Cost")}<input className={`${inp} text-center`} type="number" min="0" step="any" inputMode="decimal" value={l.price || ""} onChange={(e) => set(i, { price: parseFloat(e.target.value) || 0 })} /></label>
+            <div className="text-[10px] font-black text-slate-500">{ar ? "الإجمالي" : "Total"}<div className="bg-white border border-teal-200 rounded-xl px-2 py-2 text-xs font-black text-teal-700 text-center">{fmt(l.qty * l.price)}</div></div>
+          </div>
+        </div>
+      ))}
+      {freeText && <datalist id="erp-units">{["حبة", "شباك", "م2", "م", "مط", "متر طولي", "كجم", "طن", "لتر", "كرتون", "طقم", "رحلة", "يوم", "ساعة", "دفعة", "مقطوعية"].map((u) => <option key={u} value={u} />)}</datalist>}
     </div>
   );
 };
@@ -126,7 +137,7 @@ const Badge: React.FC<{ tone: "green" | "amber" | "red" | "slate" | "blue"; chil
 };
 
 const TITLES: Record<ErpPage, [string, string]> = {
-  credit_invoices: ["فواتير البيع الآجل", "بيع بالأجل بتاريخ استحقاق: يخرج المخزون الآن، ويُسجَّل المبلغ على العميل وتُحصَّل دفعاته جزئياً."],
+  credit_invoices: ["الفواتير الضريبية", "أصدر فاتورة ضريبية لعميلك: مدفوعة نقدًا أو تحويل أو شبكة، أو آجلة تُحصَّل دفعاتها لاحقًا. بتطلع بتصميم فاتورتك وشعارك."],
   installments: ["الأقساط", "قسّط دين العميل على دفعات شهرية أو أسبوعية وتابع المستحق والمتأخر."],
   aging: ["أعمار الديون", "المستحق على العملاء وللموردين موزّعاً حسب مدة التأخير."],
   purchase_orders: ["أوامر الشراء", "اطلب البضاعة من المورد، وعند الاستلام تتحول لفاتورة شراء ويزيد المخزون تلقائياً."],
@@ -146,10 +157,10 @@ export const ErpView: React.FC<Props> = (props) => {
   const header = (title: string) => `<div class="hd"><div><div class="big">${esc(storeName)}</div><div class="muted">${esc(address || "")}${vatNum ? ` — الرقم الضريبي: ${esc(vatNum)}` : ""}</div></div>${logoUrl ? `<img src="${logoUrl}"/>` : ""}</div><h2 style="margin:4px 0">${esc(title)}</h2>`;
 
   /* ======================= credit invoices ======================= */
-  const [ci, setCi] = useState({ customer: "", phone: "", vat: "", date: today(), due: addDays(today(), 30), discount: 0, tax: taxRate, notes: "", street: "", building: "", district: "", city: "", postal: "" });
+  const [ci, setCi] = useState({ customer: "", phone: "", vat: "", date: today(), due: addDays(today(), 30), discount: 0, tax: taxRate, notes: "", street: "", building: "", district: "", city: "", postal: "", payment: "cash" as NonNullable<CreditInvoice["payment"]> });
   const [ciLines, setCiLines] = useState<DocLine[]>([]);
   const [ciErr, setCiErr] = useState("");
-  const [ciFilter, setCiFilter] = useState<"all" | "open" | "overdue" | "paid">("open");
+  const [ciFilter, setCiFilter] = useState<"all" | "open" | "overdue" | "paid">("all");
   const ciCalc = useMemo(() => {
     const gross = Math.max(0, ciLines.reduce((a, l) => a + l.qty * l.price, 0) - (ci.discount || 0));
     const r = (ci.tax || 0) / 100;
@@ -158,14 +169,16 @@ export const ErpView: React.FC<Props> = (props) => {
   }, [ciLines, ci.discount, ci.tax, priceIncludesTax]);
   const saveCreditInvoice = () => {
     if (!ci.customer.trim()) return setCiErr(ar ? "اكتب اسم العميل" : "Customer required");
-    const ok = ciLines.filter((l) => l.qty > 0);
-    if (!ok.length) return setCiErr(ar ? "أضف صنفاً واحداً على الأقل" : "Add an item");
+    const ok = ciLines.filter((l) => l.qty > 0).map((l) => ({ ...l, name: l.name.trim() }));
+    if (!ok.length) return setCiErr(ar ? "أضف بندًا واحدًا على الأقل" : "Add an item");
+    if (ok.some((l) => !l.name)) return setCiErr(ar ? "اكتب وصف كل بند" : "Describe every item");
+    if (ok.some((l) => !(l.price > 0))) return setCiErr(ar ? "اكتب سعر كل بند" : "Price every item");
     if (!allowNegStock) {
       const short = ok.find((l) => { const p = products.find((x) => x.id === l.productId); return p && l.qty > p.qty; });
       if (short) return setCiErr(ar ? `الكمية المطلوبة من «${short.name}» أكبر من المتوفر` : `Not enough stock: ${short.name}`);
     }
     if (ci.due < ci.date) return setCiErr(ar ? "تاريخ الاستحقاق قبل تاريخ الفاتورة" : "Due date before invoice date");
-    actions.createCreditInvoice({ num: nextNum("CR", erp.creditInvoices), customer: ci.customer.trim(), phone: ci.phone.trim(), vat: ci.vat.trim(), date: ci.date, dueDate: ci.due, items: ok, discount: ci.discount || 0, taxRate: ci.tax || 0, ...ciCalc, notes: ci.notes.trim(), buyer: ci.vat ? { street: ci.street.trim(), building: ci.building, district: ci.district.trim(), city: ci.city.trim(), postal: ci.postal } : undefined });
+    actions.createCreditInvoice({ num: nextNum(ci.payment === "credit" ? "CR" : "INV", erp.creditInvoices), customer: ci.customer.trim(), phone: ci.phone.trim(), vat: ci.vat.trim(), date: ci.date, dueDate: ci.payment === "credit" ? ci.due : ci.date, payment: ci.payment, items: ok, discount: ci.discount || 0, taxRate: ci.tax || 0, ...ciCalc, notes: ci.notes.trim(), buyer: ci.vat ? { street: ci.street.trim(), building: ci.building, district: ci.district.trim(), city: ci.city.trim(), postal: ci.postal } : undefined });
     setCiLines([]); setCi({ ...ci, customer: "", phone: "", vat: "", discount: 0, notes: "" }); setCiErr("");
   };
   const ciStatus = (inv: CreditInvoice) => {
@@ -177,13 +190,13 @@ export const ErpView: React.FC<Props> = (props) => {
   };
   const printInvoice = async (inv: CreditInvoice) => {
     const st = ciStatus(inv);
-    const lines = saleLines(inv.items.map((l) => ({ name: l.name, qty: l.qty, price: l.price, unit: (l as any).unit })), priceIncludesTax, inv.taxRate);
+    const lines = saleLines(inv.items.map((l) => ({ name: l.name, qty: l.qty, price: l.price, unit: l.unit })), priceIncludesTax, inv.taxRate).map((x, i) => ({ ...x, unit: inv.items[i].unit || (inv.items[i].productId < 0 ? "" : x.unit), notes: inv.items[i].notes ? [inv.items[i].notes!] : undefined }));
     const grossEx = lines.reduce((a, l) => a + l.qty * l.price, 0);
     const b = (inv as any).buyer as { street?: string; building?: string; district?: string; city?: string } | undefined;
     const seller = props.settings ? sellerFromSettings(props.settings) : { nameAr: storeName, vat: vatNum, address, logo: logoUrl };
     await printClassicInvoice(seller, {
-      title: inv.zatca?.profile === "simplified" ? "فاتورة ضريبية مبسطة" : "فاتورة ضريبية",
-      number: inv.zatca?.id || inv.num, date: inv.date, payment: `آجل — الاستحقاق ${inv.dueDate}`,
+      title: inv.zatca ? (inv.zatca.profile === "simplified" ? "فاتورة ضريبية مبسطة" : "فاتورة ضريبية") : inv.vat ? "فاتورة ضريبية" : "فاتورة ضريبية مبسطة",
+      number: inv.zatca?.id || inv.num, date: inv.date, payment: !inv.payment || inv.payment === "credit" ? `آجل — الاستحقاق ${inv.dueDate}` : ({ cash: "نقدي", transfer: "تحويل بنكي", card: "شبكة" } as const)[inv.payment],
       customer: inv.customer, customerVat: inv.vat, customerPhone: inv.phone,
       customerAddress: b ? [b.street, b.building, b.district, b.city].filter(Boolean).join("، ") : "",
       lines, taxRate: inv.taxRate, discount: Math.max(0, r2(grossEx - inv.sub)),
@@ -403,19 +416,25 @@ export const ErpView: React.FC<Props> = (props) => {
 
       {page === "credit_invoices" && (<>
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
-          <Stat label={ar ? "مستحق على العملاء (آجل)" : "Receivable"} value={`${fmt(ciTotals.open)} ${cur}`} tone="text-sky-700" />
+          <Stat label={ar ? "متبقي على العملاء (آجل)" : "Receivable"} value={`${fmt(ciTotals.open)} ${cur}`} tone="text-sky-700" />
           <Stat label={ar ? "متأخر عن الاستحقاق" : "Overdue"} value={`${fmt(ciTotals.overdue)} ${cur}`} tone="text-rose-600" />
           <Stat label={ar ? "عدد الفواتير" : "Invoices"} value={String(erp.creditInvoices.filter((x) => !x.cancelled).length)} />
         </div>
         <div className={`${card} p-4 space-y-2.5`}>
-          <h3 className="font-black text-sm text-slate-800">{ar ? "فاتورة آجلة جديدة" : "New credit invoice"}</h3>
+          <h3 className="font-black text-sm text-slate-800">{ar ? "فاتورة ضريبية جديدة" : "New tax invoice"}</h3>
+          <div className="flex flex-wrap items-center gap-1.5" data-ci-payment>
+            <span className="text-[11px] font-black text-slate-500">{ar ? "طريقة الدفع:" : "Payment:"}</span>
+            {([["cash", "💵 نقدي", "Cash"], ["transfer", "🏦 تحويل", "Transfer"], ["card", "💳 شبكة", "Card"], ["credit", "🧾 آجل", "Credit"]] as const).map(([k, a, e]) => (
+              <button key={k} type="button" onClick={() => setCi({ ...ci, payment: k })} className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer ${ci.payment === k ? "bg-teal-600 text-white border-teal-600" : "bg-white text-slate-600 border-slate-200"}`}>{ar ? a : e}</button>
+            ))}
+          </div>
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-2">
             <input className={inp} list="erp-customers" placeholder={ar ? "اسم العميل" : "Customer"} value={ci.customer} onChange={(e) => { const c = customers.find((x) => x.name === e.target.value); setCi({ ...ci, customer: e.target.value, phone: c?.phone || ci.phone, vat: c?.vatNumber || ci.vat, street: c?.street || ci.street, building: c?.building || ci.building, district: c?.district || ci.district, city: c?.city || ci.city, postal: c?.postal || ci.postal }); }} />
             <datalist id="erp-customers">{customers.map((c) => <option key={c.id} value={c.name} />)}</datalist>
             <input className={inp} placeholder={ar ? "الجوال" : "Phone"} value={ci.phone} onChange={(e) => setCi({ ...ci, phone: e.target.value })} />
             <input className={inp} placeholder={ar ? "الرقم الضريبي للعميل" : "Customer VAT"} value={ci.vat} onChange={(e) => setCi({ ...ci, vat: e.target.value })} />
             <label className="text-[10px] font-black text-slate-500">{ar ? "التاريخ" : "Date"}<input className={inp} type="date" value={ci.date} onChange={(e) => setCi({ ...ci, date: e.target.value })} /></label>
-            <label className="text-[10px] font-black text-slate-500">{ar ? "الاستحقاق" : "Due"}<input className={inp} type="date" value={ci.due} onChange={(e) => setCi({ ...ci, due: e.target.value })} /></label>
+            {ci.payment === "credit" && <label className="text-[10px] font-black text-slate-500">{ar ? "الاستحقاق" : "Due"}<input className={inp} type="date" value={ci.due} onChange={(e) => setCi({ ...ci, due: e.target.value })} /></label>}
           </div>
           {!!ci.vat && (
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 bg-slate-50 rounded-xl p-2">
@@ -427,8 +446,8 @@ export const ErpView: React.FC<Props> = (props) => {
               <input className={inp} placeholder={ar ? "الرمز البريدي" : "Postal"} inputMode="numeric" maxLength={5} value={ci.postal} onChange={(e) => setCi({ ...ci, postal: e.target.value.replace(/\D/g, "") })} />
             </div>
           )}
-          <div className="flex flex-wrap gap-1.5">{[0, 15, 30, 60, 90].map((n) => <button key={n} type="button" onClick={() => setCi({ ...ci, due: addDays(ci.date, n) })} className="text-[10px] font-black bg-slate-100 rounded-lg px-2 py-1 cursor-pointer">{n === 0 ? (ar ? "نفس اليوم" : "Same day") : `${n} ${ar ? "يوم" : "days"}`}</button>)}</div>
-          <LinesEditor products={products} lines={ciLines} onChange={setCiLines} priceField="price" ar={ar} />
+          {ci.payment === "credit" && <div className="flex flex-wrap gap-1.5">{[0, 15, 30, 60, 90].map((n) => <button key={n} type="button" onClick={() => setCi({ ...ci, due: addDays(ci.date, n) })} className="text-[10px] font-black bg-slate-100 rounded-lg px-2 py-1 cursor-pointer">{n === 0 ? (ar ? "نفس اليوم" : "Same day") : `${n} ${ar ? "يوم" : "days"}`}</button>)}</div>}
+          <LinesEditor products={products} lines={ciLines} onChange={setCiLines} priceField="price" ar={ar} freeText />
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 items-end">
             <label className="text-[10px] font-black text-slate-500">{ar ? "خصم (مبلغ)" : "Discount"}<input className={inp} type="number" min="0" value={ci.discount || ""} onChange={(e) => setCi({ ...ci, discount: parseFloat(e.target.value) || 0 })} /></label>
             <label className="text-[10px] font-black text-slate-500">{ar ? "الضريبة %" : "VAT %"}<input className={inp} type="number" min="0" value={ci.tax} onChange={(e) => setCi({ ...ci, tax: parseFloat(e.target.value) || 0 })} /></label>
@@ -437,7 +456,7 @@ export const ErpView: React.FC<Props> = (props) => {
           <div className="flex flex-wrap items-center gap-3 text-xs font-black text-slate-700">
             <span>{ar ? "قبل الضريبة" : "Subtotal"} {fmt(ciCalc.sub)}</span><span>{ar ? "الضريبة" : "VAT"} {fmt(ciCalc.tax)}</span><span className="text-teal-700 text-sm">{ar ? "الإجمالي" : "Total"} {fmt(ciCalc.total)} {cur}</span>
             {priceIncludesTax && <span className="text-[10px] text-slate-400">{ar ? "(الأسعار شاملة الضريبة حسب الإعدادات)" : "(prices include VAT)"}</span>}
-            <button type="button" onClick={saveCreditInvoice} className={`${primary} ms-auto`}><Plus size={14} />{ar ? "حفظ الفاتورة" : "Save"}</button>
+            <button type="button" onClick={saveCreditInvoice} className={`${primary} ms-auto`}><Plus size={14} />{ar ? (ci.payment === "credit" ? "حفظ الفاتورة الآجلة" : "إصدار الفاتورة") : "Save"}</button>
           </div>
           {ciErr && <div className="text-xs font-bold text-rose-600">{ciErr}</div>}
         </div>

@@ -2860,17 +2860,24 @@ export default function App() {
       const rec: any = { ...inv, id: Date.now(), debtId };
       const signedCi = issueEInvoice({
         kind: "invoice", source: "credit_invoice", ref: inv.num,
-        lines: inv.items.map((l) => ({ name: l.name, qty: l.qty, price: l.price, taxRate: inv.taxRate, discountPct: inv.discount > 0 ? Math.min(100, (inv.discount / Math.max(0.01, inv.items.reduce((a, x) => a + x.qty * x.price, 0))) * 100) : 0 })),
+        lines: inv.items.map((l) => ({ name: l.name, unit: l.unit, qty: l.qty, price: l.price, taxRate: inv.taxRate, discountPct: inv.discount > 0 ? Math.min(100, (inv.discount / Math.max(0.01, inv.items.reduce((a, x) => a + x.qty * x.price, 0))) * 100) : 0 })),
         pricesIncludeTax: !!settings.priceIncludesTax,
         buyer: inv.vat ? { name: inv.customer, vat: inv.vat, ...(inv.buyer || {}), country: "SA" } : inv.customer ? { name: inv.customer } : undefined,
-        payment: "credit", total: inv.total, issuedAt: new Date()
+        payment: inv.payment || "credit", total: inv.total, issuedAt: new Date()
       });
       if (signedCi) { rec.num = signedCi.id; rec.zatca = { id: signedCi.id, qr: signedCi.qr, profile: signedCi.profile }; inv = { ...inv, num: signedCi.id }; }
       setProducts((prev) => prev.map((p) => {
         const line = inv.items.find((l) => l.productId === p.id);
         return line ? applyBranchDelta(p, activeBranchId, -line.qty, !settings.allowNegStock) : p;
       }));
-      setDebts((prev) => [...prev, { id: debtId, type: "customer", debtorName: inv.customer, phone: inv.phone, amount: inv.total, paid: 0, desc: `فاتورة آجلة ${inv.num}`, dueDate: inv.dueDate, status: "pending", date: new Date(inv.date + "T12:00:00").toISOString(), payments: [] }]);
+      const paidNow = !!inv.payment && inv.payment !== "credit";
+      // a paid invoice is kept as a settled customer record (so cancelling/statements work the same) and its money enters the cashbox
+      setDebts((prev) => [...prev, { id: debtId, type: "customer", debtorName: inv.customer, phone: inv.phone, amount: inv.total, paid: paidNow ? inv.total : 0, desc: `${paidNow ? "فاتورة" : "فاتورة آجلة"} ${inv.num}`, dueDate: inv.dueDate, status: paidNow ? "paid" : "pending", date: new Date(inv.date + "T12:00:00").toISOString(), payments: paidNow ? [{ amount: inv.total, date: new Date().toISOString(), note: "مدفوعة عند الإصدار" }] : [] }]);
+      if (paidNow) {
+        const bank = inv.payment === "transfer" || inv.payment === "card";
+        const activeShift = shifts.find((s) => s.isOpen && s.status === "open");
+        setTransactions((prev) => [...prev, { id: Date.now() + 3, type: "in", desc: `فاتورة ${inv.num} — ${inv.customer}`, amount: inv.total, date: inv.date, paymentMethod: inv.payment === "cash" ? "cash" : inv.payment === "card" ? "card" : "transfer", isBank: bank, cashier: actorName || settings.cashierName || "", shiftId: activeShift?.id }]);
+      }
       setCustomers((prev) => {
         const i = prev.findIndex((c) => c.name.trim() === inv.customer.trim() || (!!inv.phone && c.phone === inv.phone));
         const now = new Date().toISOString();
@@ -2878,13 +2885,16 @@ export default function App() {
         return [...prev, { id: `c${Date.now()}`, name: inv.customer, phone: inv.phone || "", vatNumber: inv.vat, totalOrders: 1, totalSpent: inv.total, lastPurchaseDate: now, firstVisitDate: now, targetForOffers: true }];
       });
       updateErp((e) => ({ ...e, creditInvoices: [rec, ...e.creditInvoices] }));
-      logAudit("فاتورة آجلة", `${inv.num} — ${inv.customer} — ${inv.total}`);
+      logAudit(paidNow ? "فاتورة ضريبية" : "فاتورة آجلة", `${inv.num} — ${inv.customer} — ${inv.total}`);
     },
     cancelCreditInvoice: (id) => {
       const inv = erp.creditInvoices.find((x) => x.id === id);
       if (!inv) return;
       const d = debts.find((x) => x.id === inv.debtId);
-      if (d && d.paid > 0) { alert(currentLang === "ar" ? "لا يمكن إلغاء فاتورة عليها دفعات." : "Invoice has payments."); return; }
+      const paidAtIssue = !!inv.payment && inv.payment !== "credit";
+      if (d && d.paid > 0 && !paidAtIssue) { alert(currentLang === "ar" ? "لا يمكن إلغاء فاتورة عليها دفعات." : "Invoice has payments."); return; }
+      if (paidAtIssue && !window.confirm(currentLang === "ar" ? `إلغاء الفاتورة ${inv.num} وإرجاع ${inv.total} للعميل من الخزينة؟` : "Cancel and refund?")) return;
+      if (paidAtIssue) setTransactions((prev) => [...prev, { id: Date.now() + 4, type: "out", desc: `[إلغاء فاتورة] ${inv.num} — رد المبلغ للعميل ${inv.customer}`, amount: inv.total, date: new Date().toISOString().slice(0, 10), paymentMethod: inv.payment === "cash" ? "cash" : "transfer", isBank: inv.payment !== "cash", cashier: actorName || settings.cashierName || "" }]);
       setProducts((prev) => prev.map((p) => {
         const line = inv.items.find((l) => l.productId === p.id);
         return line ? applyBranchDelta(p, activeBranchId, line.qty) : p;

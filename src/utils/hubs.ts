@@ -55,7 +55,7 @@ export const PAGE_LABEL: Record<string, { ar: string; en: string }> = {
   ledger: { ar: "دفتر الأستاذ", en: "General ledger" },
   income_statement: { ar: "قائمة الدخل", en: "Income statement" },
   balance_sheet: { ar: "الميزانية العمومية", en: "Balance sheet" },
-  credit_invoices: { ar: "البيع الآجل", en: "Credit invoices" },
+  credit_invoices: { ar: "الفواتير الضريبية", en: "Tax invoices" },
   installments: { ar: "الأقساط", en: "Installments" },
   aging: { ar: "أعمار الديون", en: "Aging" },
   purchase_orders: { ar: "أوامر الشراء", en: "Purchase orders" },

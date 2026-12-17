@@ -106,6 +106,7 @@ export const DashboardView: React.FC<Props> = ({ sales, returns, products, trans
         ];
       case "construction":
         return [
+          ["credit_invoices", ar ? "فاتورة ضريبية" : "Tax invoice", <FileText size={18} />],
           ["projects", ar ? "مشروع جديد" : "New project", <HardHat size={18} />],
           ["quotes", ar ? "عرض سعر جديد" : "New quote", <FileSignature size={18} />],
           ["suppliers", ar ? "المشتريات" : "Purchases", <Truck size={18} />],

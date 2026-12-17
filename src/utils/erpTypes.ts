@@ -1,7 +1,7 @@
 // Data for the Daftra-style ERP modules: credit sales & installments, purchase orders & returns,
 // stock adjustments, payroll and leaves. Stored together under the tenant key "erp".
 
-export interface DocLine { productId: number; name: string; qty: number; price: number; cost: number }
+export interface DocLine { productId: number; name: string; qty: number; price: number; cost: number; unit?: string; notes?: string } // productId < 0 = a typed-in service line (no stock)
 
 /** فاتورة بيع آجلة: stock leaves now, the customer pays later (tracked through a linked customer Debt). */
 export interface CreditInvoice {
@@ -23,6 +23,7 @@ export interface CreditInvoice {
   cancelled?: boolean;
   zatca?: { id: string; qr: string; profile: "simplified" | "standard" };
   buyer?: { street?: string; building?: string; district?: string; city?: string; postal?: string };
+  payment?: "cash" | "transfer" | "card" | "credit"; // how it was paid; missing = credit (older invoices)
 }
 
 export interface InstallmentRow { n: number; due: string; amount: number; paid: number; paidDate?: string }
