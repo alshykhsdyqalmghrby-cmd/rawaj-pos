@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Download, X, Share, PlusSquare } from "lucide-react";
 import { canPromptInstall, onInstallChange, promptInstall } from "../utils/installPrompt";
+import { IosInstallSteps } from "./IosInstallSteps";
 
 type LangCode = string;
 
@@ -96,7 +97,7 @@ export function InstallAppBanner({ lang, aboveNav = false }: { lang: LangCode; a
     <>
       <div
         dir={ar ? "rtl" : "ltr"}
-        className={`fixed inset-x-0 z-[45] text-white px-4 py-3 flex items-center gap-3 shadow-[0_-4px_20px_rgba(0,0,0,0.25)] print:hidden ${aboveNav ? "md:!bottom-0" : ""}`}
+        className={`fixed inset-x-0 ${aboveNav ? "z-[45]" : "z-[8600]"} text-white px-4 py-3 flex items-center gap-3 shadow-[0_-4px_20px_rgba(0,0,0,0.25)] print:hidden ${aboveNav ? "md:!bottom-0" : ""}`}
         // Inside the app it sits just above the phone's bottom tab bar instead of covering it
         // colour set here, not with a bg-* class: the theme forces every button inside those classes to white text
         style={{ background: "var(--color-brand-primary, #c70d0e)", ...(aboveNav
@@ -145,23 +146,10 @@ export function InstallAppBanner({ lang, aboveNav = false }: { lang: LangCode; a
             </h3>
             <p className="text-xs text-slate-500 font-bold leading-relaxed mb-4">
               {ar
-                ? "آبل ما بتسمح للمواقع تظهر نافذة التثبيت تلقائياً - الخطوات يدوية وبسيطة:"
+                ? "آبل ما بتسمح للمواقع تظهر نافذة التثبيت تلقائياً، فالخطوات يدوية وبسيطة:"
                 : "Apple doesn't allow websites to trigger the install prompt automatically - just a couple of manual taps:"}
             </p>
-            <div className="text-start space-y-3 mb-5">
-              <div className="flex items-center gap-3 bg-slate-50 rounded-2xl p-3">
-                <span className="w-6 h-6 rounded-full bg-teal-700 text-white text-xs font-black flex items-center justify-center shrink-0">1</span>
-                <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  {ar ? "اضغط على زر المشاركة" : "Tap the Share button"} <Share size={14} className="text-teal-700" />
-                </span>
-              </div>
-              <div className="flex items-center gap-3 bg-slate-50 rounded-2xl p-3">
-                <span className="w-6 h-6 rounded-full bg-teal-700 text-white text-xs font-black flex items-center justify-center shrink-0">2</span>
-                <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  {ar ? "اختر \"إضافة إلى الشاشة الرئيسية\"" : 'Choose "Add to Home Screen"'} <PlusSquare size={14} className="text-teal-700" />
-                </span>
-              </div>
-            </div>
+            <div className="mb-5"><IosInstallSteps ar={ar} /></div>
             <button
               type="button"
               onClick={() => {

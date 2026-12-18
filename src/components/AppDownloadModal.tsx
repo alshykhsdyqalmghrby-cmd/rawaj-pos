@@ -1,3 +1,4 @@
+import { IosInstallSteps } from "./IosInstallSteps";
 import React, { useEffect, useState } from "react";
 import { Download, X, Monitor, Smartphone, Apple, Share, PlusSquare, CheckCircle2 } from "lucide-react";
 import { robustFetch } from "../utils/api";
@@ -85,11 +86,7 @@ export const AppDownloadButton: React.FC<{ lang: string }> = ({ lang }) => {
             </Card>
 
             {showIos && (
-              <div className="text-[11px] font-bold text-slate-700 bg-white border border-slate-200 rounded-xl p-3 space-y-1.5">
-                <div>1. {ar ? "افتح الموقع من Safari" : "Open this site in Safari"}</div>
-                <div className="flex items-center gap-1">2. {ar ? "اضغط زرار المشاركة" : "Tap Share"} <Share size={12} /></div>
-                <div className="flex items-center gap-1">3. {ar ? "اختار «إضافة إلى الشاشة الرئيسية»" : 'Choose "Add to Home Screen"'} <PlusSquare size={12} /></div>
-              </div>
+              <div className="bg-white border border-slate-200 rounded-xl p-3"><IosInstallSteps ar={ar} /></div>
             )}
           </div>
         </div>

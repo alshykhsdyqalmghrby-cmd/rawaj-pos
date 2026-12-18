@@ -1353,15 +1353,13 @@ export async function buildApp(opts: { mountStatic?: (app: express.Express) => P
               // Legacy account from before this feature: trust the first device that logs in
               trustDevice(acc, devId); db[key] = acc; saveServerAccounts(db);
             } else if (!isTrustedDevice(acc, devId)) {
-              if (!isRealEmail(acc.email)) {
-                // no verifiable email on file: cannot challenge, so trust it (owner should add a real email)
+              if (!isRealEmail(acc.email) || !mailer) {
+                // No way to send a code (no real email on file, or no mail service on this server yet):
+                // the correct password is the check, like before this feature. Once RESEND_API_KEY / SMTP_*
+                // is set, new devices of accounts with a real email get the emailed code again.
+                if (!mailer && isRealEmail(acc.email)) console.warn(`[SECURITY] New device for ${key} trusted on password only: no mail service configured.`);
                 trustDevice(acc, devId); db[key] = acc; saveServerAccounts(db);
               } else {
-                if (!mailer) {
-                  console.error("[SECURITY] New-device login blocked: SMTP_* is not configured, cannot send verification code.");
-                  res.status(503).json({ error: "خدمة البريد غير مفعّلة على الخادم، لا يمكن التحقق من الجهاز الجديد. تواصل مع الدعم." });
-                  return;
-                }
                 const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
                 const challengeId = crypto.randomBytes(18).toString("base64url");
                 challenges.set(challengeId, { key, devHash: sha256(devId), codeHash: sha256(`${challengeId}:${code}`), exp: Date.now() + 10 * 60 * 1000, tries: 0, sentAt: Date.now() });
