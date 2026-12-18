@@ -1062,11 +1062,11 @@ Thank you for your visit! ❤️`;
             </div>
           )}
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap sm:flex-nowrap gap-2 max-sm:[&>button:not(:first-child)]:flex-1">
             <button
               onClick={handlePrint}
               disabled={isPrintingBt}
-              className="flex-grow flex items-center justify-center gap-2 bg-[#2f8a7d] text-white p-3 rounded-xl font-bold text-sm transition-all active:scale-95 duration-150 hover:bg-[#0a827e] shadow-md shadow-teal-700/10 cursor-pointer disabled:opacity-60"
+              className="flex-grow max-sm:basis-full flex items-center justify-center gap-2 bg-[#2f8a7d] text-white p-3 rounded-xl font-bold text-sm transition-all active:scale-95 duration-150 hover:bg-[#0a827e] shadow-md shadow-teal-700/10 cursor-pointer disabled:opacity-60"
             >
               <Printer size={16} className={isPrintingBt ? "animate-bounce" : ""} />
               <span>{isPrintingBt ? (isRtl ? "جاري الإرسال للبلوتوث..." : "Printing...") : (isRtl ? "🖨️ طباعة الفاتورة" : "Print Receipt")}</span>

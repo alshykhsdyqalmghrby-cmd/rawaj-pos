@@ -739,7 +739,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
             {t.totalEmployees}
           </span>
           <span className="text-2xl font-black text-amber-500">
-            {stats.total} <span className="text-xs text-slate-500">{currentLang === "ar" ? "مورّد" : "Staff"}</span>
+            {stats.total} <span className="text-xs text-slate-500">{currentLang === "ar" ? "موظف" : "Staff"}</span>
           </span>
         </div>
         

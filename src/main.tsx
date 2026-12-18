@@ -29,5 +29,8 @@ initStorage()
 if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('SW registration failed:', e));
+    // Ask the browser to keep this app's data (sales, products...) even when the phone is low on space.
+    // Installed apps usually get it straight away; a plain browser tab may be refused, which is harmless.
+    try { (navigator as any).storage?.persist?.().catch(() => {}); } catch { /* not supported */ }
   });
 }

@@ -27,7 +27,7 @@ export const PinKeypad: React.FC<PinKeypadProps> = ({
           key={num}
           type="button"
           onClick={() => onKeyPress(num)}
-          className="w-full aspect-square text-lg font-black bg-bg-card border border-neutral-800 hover:border-neutral-700 hover:bg-bg-card-hover rounded-2xl flex items-center justify-center transition-all duration-100 active:scale-90 text-white cursor-pointer select-none"
+          className="w-full aspect-square text-lg font-black bg-bg-card border border-neutral-800 hover:border-neutral-700 hover:bg-bg-card-hover rounded-2xl flex items-center justify-center transition-all duration-100 active:scale-90 text-slate-800 cursor-pointer select-none"
         >
           {num}
         </button>
@@ -47,7 +47,7 @@ export const PinKeypad: React.FC<PinKeypadProps> = ({
       <button
         type="button"
         onClick={() => onKeyPress(0)}
-        className="w-full aspect-square text-lg font-black bg-bg-card border border-neutral-800 hover:border-neutral-700 hover:bg-bg-card-hover rounded-2xl flex items-center justify-center transition-all duration-100 active:scale-90 text-white cursor-pointer"
+        className="w-full aspect-square text-lg font-black bg-bg-card border border-neutral-800 hover:border-neutral-700 hover:bg-bg-card-hover rounded-2xl flex items-center justify-center transition-all duration-100 active:scale-90 text-slate-800 cursor-pointer"
       >
         0
       </button>

@@ -3212,7 +3212,7 @@ export default function App() {
 
   return (
     <div className="flex flex-col h-[100dvh] overflow-hidden bg-bg-deep text-slate-700 select-none">
-      <InstallAppBanner lang={currentLang} />
+      <InstallAppBanner lang={currentLang} aboveNav />
 
 
       <div className="flex flex-grow overflow-hidden relative">
@@ -3220,7 +3220,8 @@ export default function App() {
       {/* Mobile Drawer Overlay Backdrop */}
       {mobileMenuOpen && (
         <div 
-          className="fixed inset-0 bg-white z-[49] md:hidden transition-opacity cursor-pointer duration-200"
+          className="fixed inset-0 z-[49] md:hidden transition-opacity cursor-pointer duration-200"
+          style={{ background: "rgba(15, 23, 42, 0.45)" }}
           onClick={() => setMobileMenuOpen(false)}
         />
       )}

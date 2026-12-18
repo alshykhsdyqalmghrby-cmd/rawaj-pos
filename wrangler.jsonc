@@ -1,0 +1,25 @@
+// Cloudflare deployment of Rawaj (screens + API + storage in one place).
+// Secrets (SESSION_SECRET, ADMIN_TOKEN, SUPER_ADMIN_*, MASTER_CODES_*, RESEND_API_KEY, STRIPE_*, GEMINI_API_KEY ...)
+// are added in the Cloudflare dashboard: Worker > Settings > Variables and Secrets. Never in this file.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rawaj-pos",
+  "main": "worker-dist/index.js",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "RAWAJ", "class_name": "RawajServer" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RawajServer"] }],
+  "vars": {
+    "NODE_ENV": "production",
+    "DEFAULT_COUNTRY_CODE": "966"
+  },
+  "observability": { "enabled": true }
+}

@@ -6,8 +6,10 @@
 // assets. It deliberately does NOT cache API responses (/api/*) - sale data,
 // auth, settings, etc. must always come from the network, never a stale
 // cached copy.
-const CACHE_NAME = "rawaj-shell-v2";
-const APP_SHELL = ["/", "/index.html", "/manifest.json", "/icon.png", "/icon-192.png", "/icon-512.png"];
+const CACHE_NAME = "rawaj-shell-v3";
+// No "/index.html": hosts such as Cloudflare answer it with a redirect to "/", and Safari refuses
+// to show a redirected answer that came from a service worker.
+const APP_SHELL = ["/", "/manifest.json", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -37,10 +39,18 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+        // Safari will not open a page from a redirected answer handed over by a service worker
+        if (res.redirected && req.mode === "navigate") res = new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers });
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+        }
         return res;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match("/index.html")))
+      .catch(() =>
+        caches.match(req, { ignoreSearch: req.mode === "navigate" })
+          .then((cached) => cached || (req.mode === "navigate" ? caches.match("/") : undefined))
+          .then((r) => r || Response.error())
+      )
   );
 });

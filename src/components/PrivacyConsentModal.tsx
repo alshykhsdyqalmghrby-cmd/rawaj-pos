@@ -35,6 +35,7 @@ export const PrivacyConsentModal: React.FC<PrivacyConsentModalProps> = ({
   const handleAccept = () => {
     try {
       localStorage.setItem("barq_privacy_accepted", "true");
+      window.dispatchEvent(new Event("nx-privacy-accepted"));
     } catch (e) {
       console.error("Failed to save privacy consent", e);
     }

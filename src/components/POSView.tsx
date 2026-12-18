@@ -1659,7 +1659,7 @@ export const POSView: React.FC<POSViewProps> = ({
         >
           🛒 السلة ومجموع الحساب
           {invoice.length > 0 && (
-            <span className="absolute top-1.5 left-2 bg-brand-coral text-slate-800 text-[9px] font-black rounded-full w-5 h-5 flex items-center justify-center animate-bounce">
+            <span className="bg-black/20 text-[10px] font-black rounded-full min-w-5 h-5 px-1 flex items-center justify-center shrink-0">
               {invoice.reduce((acc, current) => acc + current.qty, 0)}
             </span>
           )}

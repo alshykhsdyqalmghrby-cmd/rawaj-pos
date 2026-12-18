@@ -51,5 +51,21 @@
 - [ ] `DOWNLOAD_IOS_URL`: رابط App Store أو TestFlight بعد النشر (اختياري)
 
 ## 5) ملاحظات فنية
-- الاستضافة: Render، والرابط rawaj-pos.onrender.com، مع النشر التلقائي من GitHub
-- خادم Render يعمل خارج السعودية. إذا رفضت الهيئة الاتصال منه، نحتاج خادم وسيط داخل المملكة.
+- الاستضافة الجديدة: Cloudflare (الشاشات + السيرفر + التخزين في مكان واحد). Render يتحول لوسيط فقط.
+- تم اختبار الربط مع بيئة المطورين في الهيئة من سيرفر Render (أمريكا) ونجح: مكان السيرفر لا يهم الهيئة.
+- السيرفر على Cloudflare هو نفس server.ts، شغال جوه Durable Object واحد، والبيانات في SQLite الخاص به (لا تُمسح مع التحديثات).
+- الفاتورة الإلكترونية المرسلة للهيئة لا تحتوي الشعار؛ الشعار اختيار المتجر ويظهر في النسخة المطبوعة فقط.
+
+## 6) النقل إلى Cloudflare
+- [ ] ربط Cloudflare بـ GitHub: Workers & Pages ← Create ← Import a repository ← rawaj-pos
+  - Build command: `npm run build:cf`
+  - Deploy command: `npx wrangler deploy`
+- [ ] المتغيرات السرية (Settings ← Variables and Secrets، نوع Secret):
+  - `SESSION_SECRET` و `ADMIN_TOKEN`: انسخها من Render كما هي، حتى تفضل الأجهزة المسجلة داخلة
+  - `SUPER_ADMIN_PHONE` = 01003444138 و `SUPER_ADMIN_CODE` = الرقم السري للمدير
+  - `RESEND_API_KEY` و `MAIL_FROM`: لإرسال كود التحقق للأجهزة الجديدة (بديل SMTP على Cloudflare)
+  - اختياري: `MASTER_CODES_*` و `GEMINI_API_KEY` و `STRIPE_*` و `DOWNLOAD_*_URL` و `PROXY_SECRET`
+- [ ] نقل الحسابات الموجودة على Render: من حساب المدير (export-data ← import-data)
+- [ ] على Render: إضافة `UPSTREAM_URL` = رابط Cloudflare (+ نفس `PROXY_SECRET`)، فيتحول لوسيط للتطبيقات القديمة
+- [ ] بعد ما يشتغل: بناء نسخة ويندوز/أندرويد الجديدة مع `VITE_CLOUD_BACKEND` = رابط Cloudflare
+- [ ] الجوال: من Safari (آيفون) أو Chrome (أندرويد) ← إضافة إلى الشاشة الرئيسية، وتسجيل الدخول من جديد هناك

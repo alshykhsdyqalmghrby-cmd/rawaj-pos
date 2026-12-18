@@ -6,8 +6,11 @@ import { safeStorage } from "./storage";
  */
 // The one shared online server (Render). Every device - Windows app, phones, the website -
 // logs in and syncs here, so a store opened on any device shows the same data.
-export const CLOUD_BACKEND = "https://rawaj-pos.onrender.com";
-const BACKENDS = [CLOUD_BACKEND];
+// Set VITE_CLOUD_BACKEND when building the Windows/phone apps (e.g. the Cloudflare address).
+// The old Render address stays as a fallback: after the move it only relays to the new server.
+const LEGACY_BACKEND = "https://rawaj-pos.onrender.com";
+export const CLOUD_BACKEND: string = ((import.meta as any).env?.VITE_CLOUD_BACKEND || LEGACY_BACKEND).replace(/\/+$/, "");
+const BACKENDS = CLOUD_BACKEND === LEGACY_BACKEND ? [CLOUD_BACKEND] : [CLOUD_BACKEND, LEGACY_BACKEND];
 const OLD_BACKENDS = ["a7ua22fp53cmur4aqmqyr4"]; // retired AI Studio preview servers
 
 try {
@@ -57,10 +60,9 @@ export const getBaseApiUrl = (): string => {
   if (typeof window === "undefined") return "";
   
   // If we have a saved working backend, use it
-  const saved = safeStorage.getItem("nx_working_backend");
-  if (saved) return saved;
-
   if (isHybridApp()) {
+    const saved = safeStorage.getItem("nx_working_backend");
+    if (saved && saved !== LEGACY_BACKEND && BACKENDS.includes(saved)) return saved;
     return BACKENDS[0];
   }
   return "";
@@ -84,9 +86,10 @@ export const robustFetch = async (path: string, rawOptions: RequestInit = {}): P
     try {
       const response = await fetch(path, options);
       const contentType = response.headers.get("content-type") || "";
-      // If we got a successful response or any status code except 404 (which means the endpoint actually exists),
-      // and it is NOT an HTML page (which means it is a valid API response, e.g. JSON), return it
-      if (response.status !== 404 && !contentType.includes("text/html")) {
+      // Any real API answer (JSON, even a 404 such as "account not found") belongs to THIS site's own
+      // server. Only an HTML page (no API here, e.g. a static preview) may fall back to the cloud server;
+      // otherwise a page could quietly log in on one server and sync on another.
+      if (!contentType.includes("text/html")) {
         return response;
       }
       console.warn(`Relative fetch to ${path} returned ${response.status} with content-type "${contentType}". Falling back to absolute URL routing...`);
@@ -96,7 +99,9 @@ export const robustFetch = async (path: string, rawOptions: RequestInit = {}): P
   }
 
   // Get list of backends to try
-  const savedBackend = safeStorage.getItem("nx_working_backend");
+  const saved = safeStorage.getItem("nx_working_backend");
+  // the main server always goes first; a remembered relay/old address must not take its place
+  const savedBackend = saved && saved !== LEGACY_BACKEND ? saved : null;
   const urlsToTry = savedBackend 
     ? [savedBackend, ...BACKENDS.filter(b => b !== savedBackend)]
     : BACKENDS;

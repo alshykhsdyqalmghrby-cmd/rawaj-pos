@@ -11,6 +11,8 @@
 # reads this file automatically. Any field below marked "sync: false" is a
 # secret Render will ask you to type in during setup - it is deliberately NOT
 # written into this file, since this file is committed to git.
+# After the move to Cloudflare this service only relays: set UPSTREAM_URL to the Cloudflare
+# address (and the same PROXY_SECRET on both) and every /api call is passed on unchanged.
 services:
   - type: web
     name: rawaj-pos

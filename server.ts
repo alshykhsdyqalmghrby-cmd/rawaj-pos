@@ -7,7 +7,9 @@ import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 import Stripe from "stripe";
 import fs from "fs";
-import nodemailer from "nodemailer";
+
+// Cloudflare Workers (workerd) has WebSocketPair as a global; Node never does.
+export const IS_WORKER = typeof (globalThis as any).WebSocketPair !== "undefined";
 
 // In a packaged desktop build, DATA_DIR is set (by electron/main.cjs) to the
 // user's private, writable per-user data folder (e.g. %APPDATA%\<app>\ on
@@ -16,10 +18,10 @@ import nodemailer from "nodemailer";
 // look there first for a ".env" file (SUPER_ADMIN_PHONE/CODE, ADMIN_TOKEN,
 // SMTP, Stripe keys, ...); fall back to the normal cwd-based lookup for the
 // plain web-server deployment, where this behaves exactly as before.
-if (process.env.DATA_DIR) {
-  dotenv.config({ path: path.join(process.env.DATA_DIR, ".env") });
+if (!IS_WORKER) {
+  if (process.env.DATA_DIR) dotenv.config({ path: path.join(process.env.DATA_DIR, ".env") });
+  dotenv.config();
 }
-dotenv.config();
 
 /* =====================================================================
  * Configuration
@@ -35,11 +37,13 @@ const YEAR_MS = 365 * DAY_MS;
 const LIFETIME_MS = 100 * 365 * DAY_MS;
 const TRIAL_MS = 15 * DAY_MS;
 
-const DATA_DIR = process.env.DATA_DIR || process.cwd();
-const ACCOUNTS_DB_PATH = path.join(DATA_DIR, "db_accounts.json");
-const LICENSES_DB_PATH = path.join(DATA_DIR, "db_licenses.json");
-const PAYMENTS_DB_PATH = path.join(DATA_DIR, "db_payments.json");
-const SUPPORT_DB_PATH = path.join(DATA_DIR, "db_support_requests.json");
+const DATA_DIR = IS_WORKER ? "" : (process.env.DATA_DIR || process.cwd());
+// Storage keys (file names under DATA_DIR on Node, rows in the Durable Object's SQLite on Cloudflare)
+const ACCOUNTS_DB_PATH = "db_accounts.json";
+const LICENSES_DB_PATH = "db_licenses.json";
+const PAYMENTS_DB_PATH = "db_payments.json";
+const SUPPORT_DB_PATH = "db_support_requests.json";
+const CHALLENGES_DB_PATH = "db_challenges.json";
 
 const DEFAULT_COUNTRY_CODE = (process.env.DEFAULT_COUNTRY_CODE || "966").replace(/\D/g, "");
 const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || "";
@@ -50,16 +54,20 @@ const hasOwn = (o: any, k: string) => Object.prototype.hasOwnProperty.call(o, k)
  * Secrets: session signing, admin token, master license codes
  * ===================================================================== */
 
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex");
+// Workers forbid random values at module load, so the fallbacks are made in initSecrets()
+let SESSION_SECRET = process.env.SESSION_SECRET || "";
 if (!process.env.SESSION_SECRET) {
   console.warn("[SECURITY] SESSION_SECRET is not set: a random one was generated, logins will be invalidated on every restart.");
 }
 
 let ADMIN_TOKEN = process.env.ADMIN_TOKEN || "";
-if (!ADMIN_TOKEN) {
-  ADMIN_TOKEN = crypto.randomBytes(24).toString("hex");
-  console.warn("[SECURITY] ADMIN_TOKEN is not set. A temporary admin token was generated for this run:");
-  console.warn(`           ${ADMIN_TOKEN}`);
+function initSecrets() {
+  if (!SESSION_SECRET) SESSION_SECRET = crypto.randomBytes(32).toString("hex");
+  if (!ADMIN_TOKEN) {
+    ADMIN_TOKEN = crypto.randomBytes(24).toString("hex");
+    console.warn("[SECURITY] ADMIN_TOKEN is not set. A temporary admin token was generated for this run.");
+    if (!IS_WORKER) console.warn(`           ${ADMIN_TOKEN}`);
+  }
 }
 
 function normalizeCode(s: string): string {
@@ -178,15 +186,32 @@ function isAdminRequest(req: Request): boolean {
  * ===================================================================== */
 
 const rateHits = new Map<string, { count: number; reset: number }>();
-setInterval(() => {
-  const now = Date.now();
+let ratePrunedAt = 0;
+function pruneRateHits(now: number) {
+  if (now - ratePrunedAt < 60 * 1000) return;
+  ratePrunedAt = now;
   for (const [k, v] of rateHits) if (v.reset < now) rateHits.delete(k);
-}, 60 * 1000).unref();
+}
+
+// The caller's address. On Cloudflare it comes from CF-Connecting-IP (set by Cloudflare itself).
+// A request relayed by the old Render server carries the real caller in X-Rawaj-Client-Ip,
+// trusted only when it also carries the shared PROXY_SECRET.
+function clientIp(req: Request): string {
+  if (IS_WORKER) {
+    const relayed = req.headers["x-rawaj-client-ip"];
+    const key = req.headers["x-rawaj-proxy-key"];
+    if (typeof relayed === "string" && typeof key === "string" && process.env.PROXY_SECRET && safeEqual(key, process.env.PROXY_SECRET)) return relayed.slice(0, 64);
+    const cf = req.headers["cf-connecting-ip"];
+    if (typeof cf === "string" && cf) return cf;
+  }
+  return req.ip || "unknown";
+}
 
 function rateLimit(name: string, max: number, windowMs: number, keyFn?: (req: Request) => string) {
   return (req: Request, res: Response, next: NextFunction) => {
-    const key = `${name}:${keyFn ? keyFn(req) : req.ip}`;
+    const key = `${name}:${keyFn ? keyFn(req) : clientIp(req)}`;
     const now = Date.now();
+    pruneRateHits(now);
     const hit = rateHits.get(key);
     if (!hit || hit.reset < now) {
       rateHits.set(key, { count: 1, reset: now + windowMs });
@@ -206,26 +231,48 @@ function rateLimit(name: string, max: number, windowMs: number, keyFn?: (req: Re
  * Safe JSON file storage (atomic writes, never overwrites a corrupted file)
  * ===================================================================== */
 
-function readJsonFile<T>(file: string, fallback: T): T {
-  if (!fs.existsSync(file)) return fallback;
-  const raw = fs.readFileSync(file, "utf8");
-  if (raw.trim() === "") return fallback;
+/** Where the server keeps its JSON documents. Synchronous on purpose (the handlers are). */
+export interface DocStore {
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+  backup?(key: string, raw: string): void;
+}
+
+const fileStore = (): DocStore => ({
+  get(key) {
+    const file = path.join(DATA_DIR, key);
+    return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+  },
+  set(key, value) {
+    const file = path.join(DATA_DIR, key);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.tmp`;
+    fs.writeFileSync(tmp, value, "utf8");
+    fs.renameSync(tmp, file);
+  },
+  backup(key, raw) {
+    try { fs.writeFileSync(path.join(DATA_DIR, `${key}.corrupt-${Date.now()}`), raw, "utf8"); } catch (_) {}
+  }
+});
+
+let STORE: DocStore | null = null;
+const store = (): DocStore => (STORE ||= fileStore());
+export function setDocStore(s: DocStore) { STORE = s; }
+
+function readJsonFile<T>(key: string, fallback: T): T {
+  const raw = store().get(key);
+  if (raw == null || raw.trim() === "") return fallback;
   try {
     return JSON.parse(raw) as T;
   } catch (err) {
-    const backup = `${file}.corrupt-${Date.now()}`;
-    try {
-      fs.copyFileSync(file, backup);
-    } catch (_) {}
-    console.error(`[DB] ${path.basename(file)} is corrupted. A copy was saved to ${backup}. NOT overwriting it.`);
+    store().backup?.(key, raw);
+    console.error(`[DB] ${key} is corrupted. A copy was kept. NOT overwriting it.`);
     throw new Error("Database file is corrupted");
   }
 }
 
-function writeJsonAtomic(file: string, data: unknown) {
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
-  fs.renameSync(tmp, file);
+function writeJsonAtomic(key: string, data: unknown) {
+  store().set(key, JSON.stringify(data, null, IS_WORKER ? 0 : 2));
 }
 
 function loadServerAccounts(): Record<string, any> {
@@ -478,13 +525,47 @@ function createAccount(cleanPhone: string, opts: { password: string; email?: str
 const sha256 = (v: string) => crypto.createHash("sha256").update(String(v)).digest("hex");
 const isRealEmail = (e: unknown) => typeof e === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && !/@nexuspos\.com$/i.test(e);
 const maskEmail = (e: string) => { const [u, d] = e.split("@"); return `${u.slice(0, 2)}${"*".repeat(Math.max(1, u.length - 2))}@${d}`; };
-const SMTP_READY = !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
-const mailer = SMTP_READY
-  ? nodemailer.createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT) || 465, secure: (Number(process.env.SMTP_PORT) || 465) === 465, auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } })
-  : null;
+/* Mail: Resend's HTTP API when RESEND_API_KEY is set (works everywhere, Cloudflare included),
+ * otherwise SMTP through nodemailer (Node only; loaded on demand so the Worker never bundles it). */
+type Mail = { from?: string; to: string; subject: string; text: string };
+type Mailer = { sendMail(m: Mail): Promise<unknown> };
+const SMTP_READY = !IS_WORKER && !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+const RESEND_READY = !!process.env.RESEND_API_KEY;
+const mailer: Mailer | null = RESEND_READY
+  ? {
+      async sendMail(m) {
+        const r = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ from: process.env.MAIL_FROM || process.env.SMTP_FROM || "Rawaj <onboarding@resend.dev>", to: [m.to], subject: m.subject, text: m.text })
+        });
+        if (!r.ok) throw new Error(`Resend ${r.status}: ${(await r.text()).slice(0, 200)}`);
+        return r.json();
+      }
+    }
+  : SMTP_READY
+    ? {
+        async sendMail(m) {
+          const mod: any = await import(/* @vite-ignore */ ["node", "mailer"].join(""));
+          const nodemailer = mod.default || mod;
+          const t = nodemailer.createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT) || 465, secure: (Number(process.env.SMTP_PORT) || 465) === 465, auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } });
+          return t.sendMail(m);
+        }
+      }
+    : null;
 type Challenge = { key: string; devHash: string; codeHash: string; exp: number; tries: number; sentAt: number };
-const challenges = new Map<string, Challenge>();
-setInterval(() => { const n = Date.now(); for (const [k, c] of challenges) if (c.exp < n) challenges.delete(k); }, 60_000).unref();
+// Kept in the store (not only in memory) so a restart between "send code" and "verify" loses nothing.
+const challenges = {
+  all(): Record<string, Challenge> {
+    const n = Date.now();
+    const db = readJsonFile<Record<string, Challenge>>(CHALLENGES_DB_PATH, {});
+    for (const k of Object.keys(db)) if (!db[k] || db[k].exp < n) delete db[k];
+    return db;
+  },
+  get(id: string): Challenge | undefined { return this.all()[id]; },
+  set(id: string, c: Challenge) { const db = this.all(); db[id] = c; writeJsonAtomic(CHALLENGES_DB_PATH, db); },
+  delete(id: string) { const db = this.all(); delete db[id]; writeJsonAtomic(CHALLENGES_DB_PATH, db); }
+};
 const isTrustedDevice = (acc: any, deviceId: string) => !!deviceId && Array.isArray(acc.trustedDevices) && acc.trustedDevices.includes(sha256(deviceId));
 function trustDevice(acc: any, deviceId: string) {
   if (!deviceId) return;
@@ -674,13 +755,39 @@ const getSmartArabicFallbackAnswer = (userMsg: string): string => {
  * Server
  * ===================================================================== */
 
-async function startServer() {
+/** Builds the whole API. Node (Render, the Windows app) and Cloudflare (Durable Object) both use it. */
+export async function buildApp(opts: { mountStatic?: (app: express.Express) => Promise<void> } = {}) {
+  initSecrets();
   const app = express();
-  const portArgIdx = process.argv.indexOf("--port");
-  const portArg = portArgIdx !== -1 && portArgIdx + 1 < process.argv.length ? Number(process.argv[portArgIdx + 1]) : NaN;
-  const PORT = (!isNaN(portArg) && portArg > 0) ? portArg : (Number(process.env.PORT) || 3000);
 
   if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY) || 1);
+
+  /* ---------- Relay mode (old Render server after the move to Cloudflare) ----------
+   * With UPSTREAM_URL set, every /api call is passed on unchanged to the new server, so
+   * installed apps and open pages that still point here keep working. Pages stay served here. */
+  const UPSTREAM = (process.env.UPSTREAM_URL || "").replace(/\/+$/, "");
+  if (!IS_WORKER && UPSTREAM) {
+    app.use("/api", express.raw({ type: () => true, limit: "60mb" }), async (req: Request, res: Response) => {
+      try {
+        const headers: Record<string, string> = {};
+        for (const [k, v] of Object.entries(req.headers)) {
+          if (typeof v !== "string") continue;
+          if (/^(host|connection|content-length|accept-encoding|x-forwarded-.*|x-rawaj-.*|cf-.*)$/i.test(k)) continue;
+          headers[k] = v;
+        }
+        headers["x-rawaj-client-ip"] = req.ip || "";
+        if (process.env.PROXY_SECRET) headers["x-rawaj-proxy-key"] = process.env.PROXY_SECRET;
+        const hasBody = !["GET", "HEAD"].includes(req.method) && Buffer.isBuffer(req.body) && req.body.length > 0;
+        const r = await fetch(UPSTREAM + req.originalUrl, { method: req.method, headers, body: hasBody ? req.body : undefined, redirect: "manual" });
+        res.status(r.status);
+        r.headers.forEach((v, k) => { if (!/^(content-encoding|content-length|transfer-encoding|connection)$/i.test(k)) res.setHeader(k, v); });
+        res.send(Buffer.from(await r.arrayBuffer()));
+      } catch (err: any) {
+        console.error("[RELAY] upstream failed:", err?.message || err);
+        res.status(502).json({ error: "تعذر الوصول للخادم الجديد، حاول بعد قليل" });
+      }
+    });
+  }
 
   /* ---------- Stripe webhook (needs the RAW body, so it is registered BEFORE express.json) ---------- */
   app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), (req: Request, res: Response) => {
@@ -748,8 +855,7 @@ async function startServer() {
   });
 
   /* ---------- Cloud sync: one JSON snapshot per store, protected by the store's own session token ---------- */
-  const SYNC_DIR = path.join(DATA_DIR, "sync");
-  const syncFile = (tenant: string) => path.join(SYNC_DIR, `${tenant.replace(/[^0-9A-Za-z_-]/g, "_").slice(0, 64)}.json`);
+  const syncFile = (tenant: string) => `sync/${tenant.replace(/[^0-9A-Za-z_-]/g, "_").slice(0, 64)}.json`;
   const syncAuth = (req: Request, res: Response): string | null => {
     const payload = verifyToken(getBearer(req));
     if (!payload || !payload.sub) {
@@ -823,15 +929,16 @@ async function startServer() {
         res.status(400).json({ error: "invalid snapshot" });
         return;
       }
-      fs.mkdirSync(SYNC_DIR, { recursive: true });
       const file = syncFile(tenant);
       const cur = readJsonFile<any>(file, null);
       const curRev = cur?.rev || 0;
-      if (!force && Number(baseRev || 0) !== curRev) {
+      const base = Number(baseRev || 0);
+      // No copy here at all (new server, or the old one lost its disk): the device's copy is the only one, so take it.
+      if (!force && cur && base !== curRev) {
         res.status(409).json({ error: "conflict", rev: curRev, updatedAt: cur?.updatedAt, deviceId: cur?.deviceId });
         return;
       }
-      const rev = curRev + 1;
+      const rev = Math.max(curRev, cur ? 0 : base) + 1;
       if (cur) writeJsonAtomic(file.replace(/\.json$/, ".prev.json"), cur); // keep one previous version
       writeJsonAtomic(file, { rev, updatedAt: new Date().toISOString(), deviceId: String(deviceId || "").slice(0, 64), data });
       res.json({ success: true, rev });
@@ -839,6 +946,39 @@ async function startServer() {
       console.error("Sync push error:", err);
       res.status(500).json({ error: "Internal server error" });
     }
+  });
+
+  /* ---------- Moving servers (master only): copy store accounts and licences from the old server ----------
+   * export gives everything the server keeps about accounts; import adds the ones this server does not
+   * have yet and never overwrites an account or licence that is already here. Store data itself is not
+   * copied: every device pushes its own copy again by itself once it sees an empty server. */
+  app.get("/api/admin/export-data", requireAdmin, (_req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ success: true, exportedAt: new Date().toISOString(), accounts: loadServerAccounts(), licenses: loadServerLicenses() });
+  });
+  app.post("/api/admin/import-data", requireAdmin, express.json({ limit: "25mb" }), (req: Request, res: Response) => {
+    const { accounts, licenses } = req.body || {};
+    if (!accounts || typeof accounts !== "object" || Array.isArray(accounts)) return void res.status(400).json({ error: "accounts missing" });
+    const db = loadServerAccounts();
+    const added: string[] = [], skipped: string[] = [];
+    for (const [key, acc] of Object.entries<any>(accounts)) {
+      if (!acc || typeof acc !== "object" || !/^[0-9A-Za-z_-]{3,64}$/.test(key)) continue;
+      if (db[key]) { skipped.push(key); continue; }
+      db[key] = acc; added.push(key);
+    }
+    saveServerAccounts(db);
+    let licAdded = 0;
+    if (Array.isArray(licenses)) {
+      const cur = loadServerLicenses();
+      const have = new Set(cur.map((l: any) => String(l?.code || l?.id || "")));
+      for (const l of licenses) {
+        const k = String(l?.code || l?.id || "");
+        if (k && !have.has(k)) { cur.push(l); have.add(k); licAdded++; }
+      }
+      saveServerLicenses(cur);
+    }
+    console.log(`[MIGRATE] imported ${added.length} accounts (${skipped.length} already here), ${licAdded} licences`);
+    res.json({ success: true, added, skipped, licensesAdded: licAdded });
   });
 
   // Middleware to parse JSON
@@ -991,7 +1131,7 @@ async function startServer() {
   app.post(
     "/api/send-sms",
     rateLimit("sms-ip", 10, 10 * 60 * 1000),
-    rateLimit("sms-phone", 3, 10 * 60 * 1000, (req) => normalizePhone(req.body?.phone) || req.ip || "unknown"),
+    rateLimit("sms-phone", 3, 10 * 60 * 1000, (req) => normalizePhone(req.body?.phone) || clientIp(req)),
     async (req: Request, res: Response) => {
       try {
         const { phone, code, isRegistration } = req.body || {};
@@ -1171,7 +1311,7 @@ async function startServer() {
   app.post(
     "/api/auth/login",
     rateLimit("login-ip", 30, 15 * 60 * 1000),
-    rateLimit("login-id", 8, 15 * 60 * 1000, (req) => `${req.ip}:${String(req.body?.identifier || "").toLowerCase().slice(0, 80)}`),
+    rateLimit("login-id", 8, 15 * 60 * 1000, (req) => `${clientIp(req)}:${String(req.body?.identifier || "").toLowerCase().slice(0, 80)}`),
     (req: Request, res: Response) => {
       try {
         const { identifier, password, deviceId } = req.body || {};
@@ -1273,6 +1413,7 @@ async function startServer() {
       return;
     }
     if (++c.tries > 5) { challenges.delete(challengeId); res.status(429).json({ error: "محاولات كثيرة. سجّل الدخول من جديد لطلب رمز جديد." }); return; }
+    challenges.set(challengeId, c);
     if (!safeEqual(sha256(`${challengeId}:${String(code || "").trim()}`), c.codeHash)) {
       res.status(401).json({ error: "الرمز غير صحيح" });
       return;
@@ -1907,9 +2048,24 @@ async function startServer() {
     res.status(500).json({ error: "Internal server error" });
   });
 
-  /* ---------- Vite / static ---------- */
+  await opts.mountStatic?.(app);
+
+  migrateLegacyAccounts();
+  ensureSuperAdmin();
+
+  if (MASTER_LIFETIME.size + MASTER_YEARLY.size + MASTER_TRIAL.size === 0) {
+    console.warn("[SECURITY] No MASTER_CODES_* are set: license/trial master codes are disabled.");
+  }
+  if (IS_PROD && !getStripeClient()) {
+    console.warn("[PAYMENTS] STRIPE_SECRET_KEY is missing: online payments are disabled in production.");
+  }
+  return app;
+}
+
+/* ---------- Node entry: Vite in development, the built pages in production ---------- */
+async function mountNodeStatic(app: express.Express) {
   if (!IS_PROD) {
-    const { createServer: createViteServer } = await import("vite");
+    const { createServer: createViteServer } = await import(/* @vite-ignore */ ["vi", "te"].join(""));
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa"
@@ -1928,23 +2084,21 @@ async function startServer() {
       res.sendFile(path.join(distPath, "index.html"));
     });
   }
+}
 
-  migrateLegacyAccounts();
-  ensureSuperAdmin();
-
-  if (MASTER_LIFETIME.size + MASTER_YEARLY.size + MASTER_TRIAL.size === 0) {
-    console.warn("[SECURITY] No MASTER_CODES_* are set: license/trial master codes are disabled.");
-  }
-  if (IS_PROD && !getStripeClient()) {
-    console.warn("[PAYMENTS] STRIPE_SECRET_KEY is missing: online payments are disabled in production.");
-  }
-
+async function startServer() {
+  const portArgIdx = process.argv.indexOf("--port");
+  const portArg = portArgIdx !== -1 && portArgIdx + 1 < process.argv.length ? Number(process.argv[portArgIdx + 1]) : NaN;
+  const PORT = (!isNaN(portArg) && portArg > 0) ? portArg : (Number(process.env.PORT) || 3000);
+  const app = await buildApp({ mountStatic: mountNodeStatic });
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
 }
 
-startServer().catch((err) => {
-  console.error("FATAL: Failed to start server:", err);
-  process.exit(1);
-});
+if (!IS_WORKER && !(globalThis as any).__RAWAJ_NO_AUTOSTART__) {
+  startServer().catch((err) => {
+    console.error("FATAL: Failed to start server:", err);
+    process.exit(1);
+  });
+}

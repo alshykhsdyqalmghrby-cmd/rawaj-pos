@@ -39,8 +39,16 @@ const DISMISS_KEY = "nx_install_banner_dismissed_until";
  * Screen" from script) - so on iOS this only ever shows instructions for the
  * manual Share -> "Add to Home Screen" steps.
  */
-export function InstallAppBanner({ lang }: { lang: LangCode }) {
+export function InstallAppBanner({ lang, aboveNav = false }: { lang: LangCode; aboveNav?: boolean }) {
   const ar = lang !== "en";
+  // Wait until the first-visit privacy screen is accepted: the bar sat on top of its "Agree" button.
+  const [consented, setConsented] = useState(() => { try { return !!localStorage.getItem("barq_privacy_accepted"); } catch { return true; } });
+  useEffect(() => {
+    if (consented) return;
+    const on = () => setConsented(true);
+    window.addEventListener("nx-privacy-accepted", on);
+    return () => window.removeEventListener("nx-privacy-accepted", on);
+  }, [consented]);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [dismissed, setDismissed] = useState(() => {
     try {
@@ -71,7 +79,7 @@ export function InstallAppBanner({ lang }: { lang: LangCode }) {
   const android = isAndroid();
   const ios = isIOS();
 
-  if (dismissed || isStandaloneDisplay() || isElectronShell() || isCapacitorShell()) return null;
+  if (!consented || dismissed || isStandaloneDisplay() || isElectronShell() || isCapacitorShell()) return null;
   if (!android && !ios) return null; // desktop browser visit: no banner
 
   const handleInstallClick = async () => {
@@ -88,8 +96,12 @@ export function InstallAppBanner({ lang }: { lang: LangCode }) {
     <>
       <div
         dir={ar ? "rtl" : "ltr"}
-        className="fixed bottom-0 inset-x-0 z-[9999] bg-teal-700 text-white px-4 py-3 flex items-center gap-3 shadow-[0_-4px_20px_rgba(0,0,0,0.25)] print:hidden"
-        style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))" }}
+        className={`fixed inset-x-0 z-[45] text-white px-4 py-3 flex items-center gap-3 shadow-[0_-4px_20px_rgba(0,0,0,0.25)] print:hidden ${aboveNav ? "md:!bottom-0" : ""}`}
+        // Inside the app it sits just above the phone's bottom tab bar instead of covering it
+        // colour set here, not with a bg-* class: the theme forces every button inside those classes to white text
+        style={{ background: "var(--color-brand-primary, #c70d0e)", ...(aboveNav
+          ? { bottom: "calc(58px + env(safe-area-inset-bottom, 0px))" }
+          : { bottom: 0, paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))" }) }}
       >
         <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
           <Download size={18} />
@@ -98,14 +110,15 @@ export function InstallAppBanner({ lang }: { lang: LangCode }) {
           <p className="text-xs font-black leading-tight truncate">
             {ar ? "ثبّت تطبيق رواج على جوالك" : "Install the Rawaj app"}
           </p>
-          <p className="text-[10px] text-teal-100 font-bold leading-tight truncate">
+          <p className="text-[10px] font-bold leading-tight truncate" style={{ color: "rgba(255,255,255,0.85)" }}>
             {ar ? "يفتح أسرع ويشتغل من شاشتك الرئيسية مباشرة" : "Opens faster, right from your home screen"}
           </p>
         </div>
         <button
           type="button"
           onClick={handleInstallClick}
-          className="px-3 py-2 rounded-xl bg-white text-teal-800 text-[11px] font-black shrink-0 cursor-pointer"
+          className="px-3 py-2 rounded-xl text-[11px] font-black shrink-0 cursor-pointer"
+          style={{ background: "#ffffff", color: "#0f172a" }}
         >
           {ar ? "تثبيت" : "Install"}
         </button>

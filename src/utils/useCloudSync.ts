@@ -70,6 +70,9 @@ export function useCloudSync(tenant: string | null, build: () => StoreBackupData
         // newer data from another device: take it, unless this device has its own unsynced work
         if ((local === 0 && emptyHere) || (local > 0 && !dirty)) void pullRef.current();
         else { setState("conflict"); setMessage("توجد نسخة أحدث على السحابة من جهاز آخر"); }
+      } else if (remote === 0 && local > 0 && safeStorage.getItem(kAuto) !== "0") {
+        // the server has no copy any more (moved or lost its disk): this device's copy restores it
+        void pushRef.current(false);
       }
     } catch { /* offline: ignore */ }
   }, [tenant]);
@@ -116,6 +119,7 @@ export function useCloudSync(tenant: string | null, build: () => StoreBackupData
   }, [tenant]);
 
   const pullRef = useRef(pullNow); pullRef.current = pullNow;
+  const pushRef = useRef(pushNow); pushRef.current = pushNow;
   const setAuto = (v: boolean) => { setAutoState(v); safeStorage.setItem(kAuto, v ? "1" : "0"); };
 
   // Auto push 30 s after the last change

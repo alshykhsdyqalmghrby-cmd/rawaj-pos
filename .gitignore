@@ -11,3 +11,6 @@ coverage/
 # live data lives on the server disk (DATA_DIR), never in git
 db_*.json
 sync/
+.dev.vars
+.wrangler/
+worker-dist/

@@ -535,3 +535,18 @@ aside.light-sidebar .text-emerald-600 { color: #059669 !important; }
 
 /* Sidebar: icon on the active item's white tile must stay visible */
 aside .bg-white.text-teal-700, aside .bg-white.text-teal-700 * { color: #286359 !important; stroke: #286359; }
+
+/* Pop-up windows on short phone screens (iPhone SE, landscape, keyboard open): a window taller
+   than the screen scrolls instead of having its top and bottom (often the confirm button) cut off.
+   When it fits, auto margins keep it centred exactly as before. */
+.fixed.inset-0.flex.items-center.justify-center {
+  align-items: flex-start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.fixed.inset-0.flex.items-center.justify-center > * {
+  margin-top: auto;
+  margin-bottom: auto;
+  flex-shrink: 0;
+}
