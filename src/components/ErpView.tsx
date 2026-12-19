@@ -1,5 +1,7 @@
-import React, { useMemo, useState } from "react";
-import { Plus, Trash2, Printer, Download, Check, X, Wallet, Search, AlertTriangle, CalendarClock, PackageCheck } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Plus, Trash2, Printer, Download, Check, X, Wallet, Search, AlertTriangle, CalendarClock, PackageCheck, LayoutTemplate, BookmarkPlus, Save, FileSignature } from "lucide-react";
+import { TRADES, tradeByKey, defaultTradeKey, type QTemplate } from "../utils/quoteTemplates";
+import { takeQuotePrefill } from "../utils/quoteToInvoice";
 import type { Product, Debt, Supplier, PurchaseOrder, Employee, AttendanceLog, Sale, SaleReturn, StoreCustomer, StockTake, Settings } from "../types";
 import { printClassicInvoice, sellerFromSettings, saleLines } from "../utils/classicInvoice";
 import type { ErpData, DocLine, CreditInvoice, InstallmentPlan, PurchaseRequest, PurchaseReturn, StockAdjustment, AdjReason, PayrollRun, PayrollRow, LeaveRequest, LeaveType } from "../utils/erpTypes";
@@ -42,6 +44,8 @@ interface Props {
   logoUrl?: string;
   lang: string;
   settings?: Settings; // seller identity for the classic A4 invoice
+  onSettings?: (patch: Partial<Settings>) => void; // saves the trade, saved item wording and invoice forms
+  onQuoteInvoiced?: (quoteId: number, invoiceNo: string) => void; // marks the quote an invoice was issued from
 }
 
 const fmt = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -76,7 +80,7 @@ const printHtml = (title: string, body: string) => {
 const esc = (s: any) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
 
 /** Product lines editor shared by credit invoices, purchase orders and purchase returns. */
-const LinesEditor: React.FC<{ products: Product[]; lines: DocLine[]; onChange: (l: DocLine[]) => void; priceField: "price" | "cost"; ar: boolean; freeText?: boolean }> = ({ products, lines, onChange, priceField, ar, freeText }) => {
+const LinesEditor: React.FC<{ products: Product[]; lines: DocLine[]; onChange: (l: DocLine[]) => void; priceField: "price" | "cost"; ar: boolean; freeText?: boolean; onSaveLine?: (l: DocLine) => void }> = ({ products, lines, onChange, priceField, ar, freeText, onSaveLine }) => {
   const [q, setQ] = useState("");
   const live = products.filter((p) => !p.is_deleted);
   const hits = q.trim() ? live.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()) || (p.barcode || "").includes(q.trim())).slice(0, 8) : [];
@@ -112,6 +116,7 @@ const LinesEditor: React.FC<{ products: Product[]; lines: DocLine[]; onChange: (
             {l.productId < 0
               ? <textarea rows={2} className={`${inp} flex-1`} placeholder={ar ? "وصف البند، مثلًا: توريد وتركيب شباك شتر" : "Item description"} value={l.name} onChange={(e) => set(i, { name: e.target.value })} />
               : <div className="flex-1 text-xs font-black text-slate-800 pt-1.5">{l.name}</div>}
+            {onSaveLine && l.productId < 0 && <button type="button" title={ar ? "حفظ البند في «قوالبي»" : "Save to my templates"} aria-label={ar ? "حفظ كقالب" : "Save as template"} onClick={() => onSaveLine(l)} className="text-slate-500 p-1 cursor-pointer"><BookmarkPlus size={15} /></button>}
             <button type="button" aria-label={ar ? "حذف" : "Remove"} onClick={() => onChange(lines.filter((_, k) => k !== i))} className="text-rose-500 p-1 cursor-pointer"><X size={14} /></button>
           </div>
           {freeText && <input className={inp} placeholder={ar ? "ملاحظة تحت البند (اختياري) — مثلًا: ضمان المحرك 5 سنوات" : "Note under the item (optional)"} value={l.notes || ""} onChange={(e) => set(i, { notes: e.target.value })} />}
@@ -167,6 +172,59 @@ export const ErpView: React.FC<Props> = (props) => {
     if (priceIncludesTax) { const tax = gross - gross / (1 + r); return { sub: r2(gross - tax), tax: r2(tax), total: r2(gross) }; }
     return { sub: r2(gross), tax: r2(gross * r), total: r2(gross * (1 + r)) };
   }, [ciLines, ci.discount, ci.tax, priceIncludesTax]);
+  /* ---- ready wording, saved items and saved invoice forms (same library as the quotes) ---- */
+  const st = props.settings;
+  const tradeKey = st?.quoteTrade || defaultTradeKey(st?.storeType || "", st?.storeName || "");
+  const trade = tradeByKey(tradeKey) || TRADES[TRADES.length - 1];
+  const myTpl: QTemplate[] = st?.quoteMyTemplates || [];
+  const invForms = st?.invoiceTemplates || [];
+  const [tplOpen, setTplOpen] = useState(false);
+  const [tplQ, setTplQ] = useState("");
+  const freeLine = (name: string, price = 0, extra: Partial<DocLine> = {}): DocLine => ({ productId: -(Date.now() + Math.floor(Math.random() * 1e6)), name, qty: 1, price, cost: 0, unit: "", ...extra });
+  const pickTpl = (t: QTemplate) => { setCiLines((ls) => [...ls, freeLine(t.text, priceIncludesTax && t.price ? r2(t.price * (1 + (ci.tax || 0) / 100)) : t.price || 0)]); setTplOpen(false); };
+  const saveLineTpl = (l: DocLine) => {
+    const text = l.name.trim();
+    if (!text) { alert(ar ? "اكتب وصف البند الأول." : "Write the item first."); return; }
+    const label = window.prompt(ar ? "اسم مختصر للقالب:" : "Short name:", text.slice(0, 30));
+    if (!label || !label.trim() || !props.onSettings) return;
+    props.onSettings({ quoteMyTemplates: [{ label: label.trim(), text, price: l.price || undefined }, ...myTpl.filter((t) => t.text !== text)].slice(0, 100) });
+  };
+  const saveInvoiceForm = () => {
+    const ls = ciLines.filter((l) => l.name.trim());
+    if (!ls.length) { setCiErr(ar ? "أضف بنود الفاتورة الأول، وبعدين احفظها كنموذج." : "Add items first."); return; }
+    const name = window.prompt(ar ? "اسم النموذج (مثلًا: تركيب شباك شتر كامل):" : "Form name:", ls[0].name.slice(0, 30));
+    if (!name || !name.trim() || !props.onSettings) return;
+    const form = { id: Date.now(), name: name.trim(), notes: ci.notes.trim() || undefined, lines: ls.map((l) => ({ name: l.name.trim(), qty: l.qty, price: l.price, unit: l.unit || undefined, notes: l.notes || undefined })) };
+    props.onSettings({ invoiceTemplates: [form, ...invForms.filter((f) => f.name !== form.name)].slice(0, 50) });
+    setCiErr("");
+  };
+  const loadInvoiceForm = (id: number) => {
+    const f = invForms.find((x) => x.id === id);
+    if (!f) return;
+    if (ciLines.length && !window.confirm(ar ? "تستبدل البنود الحالية ببنود النموذج؟" : "Replace the current items?")) return;
+    setCiLines(f.lines.map((l) => freeLine(l.name, l.price, { qty: l.qty, unit: l.unit || "", notes: l.notes })));
+    if (f.notes) setCi((c) => ({ ...c, notes: c.notes || f.notes! }));
+  };
+  const deleteInvoiceForm = (id: number) => { if (props.onSettings && window.confirm(ar ? "حذف النموذج؟" : "Delete this form?")) props.onSettings({ invoiceTemplates: invForms.filter((f) => f.id !== id) }); };
+
+  /* ---- arriving from an accepted quote: fill the form, the owner only picks the payment and issues ---- */
+  const [fromQuote, setFromQuote] = useState<{ id: number; no: string } | null>(null);
+  const ciFormRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (page !== "credit_invoices") return;
+    const q = takeQuotePrefill();
+    if (!q) return;
+    const k = 1 + (taxRate || 0) / 100;
+    const inc = (n: number) => (priceIncludesTax ? r2(n * k) : n); // quotes are priced before VAT
+    const c = customers.find((x) => x.name === q.customer || (!!q.phone && x.phone === q.phone));
+    setCi((p) => ({ ...p, customer: q.customer, phone: q.phone || c?.phone || "", vat: c?.vatNumber || "", street: c?.street || "", building: c?.building || "", district: c?.district || "", city: c?.city || "", postal: c?.postal || "", discount: inc(q.discount || 0), notes: q.notes || "", tax: taxRate, date: today(), due: addDays(today(), 30) }));
+    setCiLines(q.lines.map((l) => freeLine(l.name, inc(l.price), { qty: l.qty, unit: l.unit || "", notes: l.notes })));
+    setFromQuote({ id: q.quoteId, no: q.quoteNo });
+    setCiErr("");
+    setTimeout(() => ciFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
+
   const saveCreditInvoice = () => {
     if (!ci.customer.trim()) return setCiErr(ar ? "اكتب اسم العميل" : "Customer required");
     const ok = ciLines.filter((l) => l.qty > 0).map((l) => ({ ...l, name: l.name.trim() }));
@@ -178,7 +236,9 @@ export const ErpView: React.FC<Props> = (props) => {
       if (short) return setCiErr(ar ? `الكمية المطلوبة من «${short.name}» أكبر من المتوفر` : `Not enough stock: ${short.name}`);
     }
     if (ci.due < ci.date) return setCiErr(ar ? "تاريخ الاستحقاق قبل تاريخ الفاتورة" : "Due date before invoice date");
-    actions.createCreditInvoice({ num: nextNum(ci.payment === "credit" ? "CR" : "INV", erp.creditInvoices), customer: ci.customer.trim(), phone: ci.phone.trim(), vat: ci.vat.trim(), date: ci.date, dueDate: ci.payment === "credit" ? ci.due : ci.date, payment: ci.payment, items: ok, discount: ci.discount || 0, taxRate: ci.tax || 0, ...ciCalc, notes: ci.notes.trim(), buyer: ci.vat ? { street: ci.street.trim(), building: ci.building, district: ci.district.trim(), city: ci.city.trim(), postal: ci.postal } : undefined });
+    const invNum = nextNum(ci.payment === "credit" ? "CR" : "INV", erp.creditInvoices);
+    actions.createCreditInvoice({ num: invNum, customer: ci.customer.trim(), phone: ci.phone.trim(), vat: ci.vat.trim(), date: ci.date, dueDate: ci.payment === "credit" ? ci.due : ci.date, payment: ci.payment, items: ok, discount: ci.discount || 0, taxRate: ci.tax || 0, ...ciCalc, notes: ci.notes.trim(), buyer: ci.vat ? { street: ci.street.trim(), building: ci.building, district: ci.district.trim(), city: ci.city.trim(), postal: ci.postal } : undefined });
+    if (fromQuote) { props.onQuoteInvoiced?.(fromQuote.id, invNum); setFromQuote(null); }
     setCiLines([]); setCi({ ...ci, customer: "", phone: "", vat: "", discount: 0, notes: "" }); setCiErr("");
   };
   const ciStatus = (inv: CreditInvoice) => {
@@ -420,8 +480,15 @@ export const ErpView: React.FC<Props> = (props) => {
           <Stat label={ar ? "متأخر عن الاستحقاق" : "Overdue"} value={`${fmt(ciTotals.overdue)} ${cur}`} tone="text-rose-600" />
           <Stat label={ar ? "عدد الفواتير" : "Invoices"} value={String(erp.creditInvoices.filter((x) => !x.cancelled).length)} />
         </div>
-        <div className={`${card} p-4 space-y-2.5`}>
+        <div ref={ciFormRef} className={`${card} p-4 space-y-2.5 scroll-mt-4`}>
           <h3 className="font-black text-sm text-slate-800">{ar ? "فاتورة ضريبية جديدة" : "New tax invoice"}</h3>
+          {fromQuote && (
+            <div className="flex items-center gap-2 bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2 text-[11px] font-black text-indigo-800" data-from-quote>
+              <FileSignature size={14} className="shrink-0" />
+              <span className="flex-1">{ar ? `من عرض السعر ${fromQuote.no}: العميل والبنود جاهزين. راجعهم، اختار طريقة الدفع، واضغط «إصدار الفاتورة».` : `From quote ${fromQuote.no}: check, pick the payment and issue.`}</span>
+              <button type="button" aria-label={ar ? "إلغاء" : "Clear"} onClick={() => { setFromQuote(null); setCiLines([]); setCi((p) => ({ ...p, customer: "", phone: "", vat: "", discount: 0, notes: "" })); }} className="p-1 cursor-pointer"><X size={13} /></button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-1.5" data-ci-payment>
             <span className="text-[11px] font-black text-slate-500">{ar ? "طريقة الدفع:" : "Payment:"}</span>
             {([["cash", "💵 نقدي", "Cash"], ["transfer", "🏦 تحويل", "Transfer"], ["card", "💳 شبكة", "Card"], ["credit", "🧾 آجل", "Credit"]] as const).map(([k, a, e]) => (
@@ -447,7 +514,69 @@ export const ErpView: React.FC<Props> = (props) => {
             </div>
           )}
           {ci.payment === "credit" && <div className="flex flex-wrap gap-1.5">{[0, 15, 30, 60, 90].map((n) => <button key={n} type="button" onClick={() => setCi({ ...ci, due: addDays(ci.date, n) })} className="text-[10px] font-black bg-slate-100 rounded-lg px-2 py-1 cursor-pointer">{n === 0 ? (ar ? "نفس اليوم" : "Same day") : `${n} ${ar ? "يوم" : "days"}`}</button>)}</div>}
-          <LinesEditor products={products} lines={ciLines} onChange={setCiLines} priceField="price" ar={ar} freeText />
+          <div className="flex flex-wrap items-center gap-1.5" data-invoice-templates>
+            <button type="button" onClick={() => { setTplOpen(true); setTplQ(""); }} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-50 border border-teal-200 text-teal-700 text-[11px] font-black cursor-pointer"><LayoutTemplate size={13} />{ar ? "قوالب جاهزة" : "Templates"}</button>
+            {invForms.length > 0 && (
+              <select value="" onChange={(e) => e.target.value && loadInvoiceForm(Number(e.target.value))} className={`${inp} !w-auto !py-1.5 !text-[11px]`} aria-label={ar ? "نماذج فواتيري" : "My invoice forms"}>
+                <option value="">{ar ? `📁 نماذج فواتيري (${invForms.length})` : `📁 My forms (${invForms.length})`}</option>
+                {invForms.map((f) => <option key={f.id} value={f.id}>{f.name} · {f.lines.length} {ar ? "بند" : "items"}</option>)}
+              </select>
+            )}
+            {props.onSettings && <button type="button" onClick={saveInvoiceForm} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-black cursor-pointer"><Save size={13} />{ar ? "حفظ الفاتورة كنموذج" : "Save as form"}</button>}
+          </div>
+          <LinesEditor products={products} lines={ciLines} onChange={setCiLines} priceField="price" ar={ar} freeText onSaveLine={props.onSettings ? saveLineTpl : undefined} />
+          {tplOpen && (
+            <div className="fixed inset-0 z-[90] bg-slate-900/50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => setTplOpen(false)}>
+              <div className="bg-white w-full sm:max-w-lg max-h-[85vh] rounded-t-3xl sm:rounded-3xl flex flex-col" onClick={(e) => e.stopPropagation()} dir={ar ? "rtl" : "ltr"} data-invoice-template-picker>
+                <div className="p-4 border-b border-slate-100 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-black text-slate-800 flex items-center gap-1.5"><LayoutTemplate size={16} className="text-teal-600" />{ar ? "قوالب جاهزة — اضغط على بند يتضاف للفاتورة" : "Templates — tap to add"}</h4>
+                    <button type="button" onClick={() => setTplOpen(false)} aria-label={ar ? "إغلاق" : "Close"} className="p-1.5 text-slate-400 cursor-pointer"><X size={18} /></button>
+                  </div>
+                  <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+                    {TRADES.map((t) => (
+                      <button key={t.key} type="button" onClick={() => props.onSettings?.({ quoteTrade: t.key })} className={`shrink-0 px-2.5 py-1.5 rounded-full text-[11px] font-black border cursor-pointer ${t.key === trade.key ? "bg-teal-600 text-white border-teal-600" : "bg-white text-slate-600 border-slate-200"}`}>{t.emoji} {t.ar}</button>
+                    ))}
+                  </div>
+                  <div className="relative"><Search size={14} className="absolute top-2.5 start-3 text-slate-400" /><input autoFocus value={tplQ} onChange={(e) => setTplQ(e.target.value)} placeholder={ar ? "ابحث في القوالب…" : "Search…"} className={`${inp} ps-8`} /></div>
+                </div>
+                <div className="overflow-y-auto p-3 space-y-3">
+                  {[{ name: ar ? "⭐ قوالبي المحفوظة" : "⭐ My templates", items: myTpl, mine: true }, ...trade.groups.map((g) => ({ ...g, mine: false }))].map((g) => {
+                    const items = g.items.filter((t) => !tplQ || (t.label + t.text).includes(tplQ));
+                    if (!items.length) return null;
+                    return (
+                      <div key={g.name}>
+                        <div className="text-[11px] font-black text-slate-400 mb-1.5">{g.name}</div>
+                        <div className="space-y-1.5">
+                          {items.map((t) => (
+                            <div key={t.label + t.text.slice(0, 20)} className="flex items-stretch gap-1">
+                              <button type="button" onClick={() => pickTpl(t)} className="flex-1 text-start border border-slate-200 hover:border-teal-400 hover:bg-teal-50/50 rounded-xl p-2.5 cursor-pointer">
+                                <div className="text-xs font-black text-slate-800">{t.label}{t.price ? <span className="text-teal-700 ms-1.5">{fmt(t.price)} {cur}</span> : null}</div>
+                                <div className="text-[11px] font-bold text-slate-500 mt-0.5 line-clamp-2">{t.text}</div>
+                              </button>
+                              {g.mine && props.onSettings && <button type="button" onClick={() => props.onSettings!({ quoteMyTemplates: myTpl.filter((x) => x !== t) })} title={ar ? "حذف القالب" : "Delete"} className="px-2 rounded-xl text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 size={13} /></button>}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {invForms.length > 0 && !tplQ && (
+                    <div>
+                      <div className="text-[11px] font-black text-slate-400 mb-1.5">{ar ? "📁 نماذج فواتيري (فاتورة كاملة)" : "📁 My invoice forms"}</div>
+                      <div className="space-y-1.5">{invForms.map((f) => (
+                        <div key={f.id} className="flex items-stretch gap-1">
+                          <button type="button" onClick={() => { setTplOpen(false); loadInvoiceForm(f.id); }} className="flex-1 text-start border border-slate-200 hover:border-teal-400 rounded-xl p-2.5 cursor-pointer"><div className="text-xs font-black text-slate-800">{f.name}</div><div className="text-[11px] font-bold text-slate-500">{f.lines.length} {ar ? "بند" : "items"} · {fmt(f.lines.reduce((a, l) => a + l.qty * l.price, 0))} {cur}</div></button>
+                          {props.onSettings && <button type="button" onClick={() => deleteInvoiceForm(f.id)} title={ar ? "حذف" : "Delete"} className="px-2 rounded-xl text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 size={13} /></button>}
+                        </div>
+                      ))}</div>
+                    </div>
+                  )}
+                  {!myTpl.length && !tplQ && <p className="text-[11px] font-bold text-slate-400 text-center">{ar ? "💡 اكتب بند بطريقتك واضغط 🔖 جنبه علشان يتحفظ في «قوالبي»، أو احفظ الفاتورة كلها بزرار «حفظ الفاتورة كنموذج»." : "Tip: 🔖 saves an item; “Save as form” saves the whole invoice."}</p>}
+                </div>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 items-end">
             <label className="text-[10px] font-black text-slate-500">{ar ? "خصم (مبلغ)" : "Discount"}<input className={inp} type="number" min="0" value={ci.discount || ""} onChange={(e) => setCi({ ...ci, discount: parseFloat(e.target.value) || 0 })} /></label>
             <label className="text-[10px] font-black text-slate-500">{ar ? "الضريبة %" : "VAT %"}<input className={inp} type="number" min="0" value={ci.tax} onChange={(e) => setCi({ ...ci, tax: parseFloat(e.target.value) || 0 })} /></label>

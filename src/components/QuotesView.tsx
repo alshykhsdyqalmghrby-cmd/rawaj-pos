@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Plus, Trash2, X, Search, Printer, MessageCircle, FileSignature, ChevronDown, ChevronUp, Pencil, FileDown, Palette, Check, Briefcase, LayoutTemplate, BookmarkPlus, Copy } from "lucide-react";
+import { Plus, Trash2, X, Search, Printer, MessageCircle, FileSignature, ChevronDown, ChevronUp, Pencil, FileDown, Palette, Check, Briefcase, LayoutTemplate, BookmarkPlus, Copy, Receipt } from "lucide-react";
+import { QUOTE_TO_INVOICE_KEY, prefillFromQuote } from "../utils/quoteToInvoice";
 import { TRADES, tradeByKey, type QTemplate } from "../utils/quoteTemplates";
 import { brandFooterHtml } from "../utils/brand";
 import { printHtmlDocument, renderDocTable, docStylesFor, DOC_TEMPLATES, getDocTemplate, type DocTemplate } from "../utils/printEngine";
@@ -14,6 +15,7 @@ interface Props {
   taxRate?: number;
   tradeKey: string; onTradeKey: (k: string) => void; // which trade's ready-made wording to offer
   myTemplates: QTemplate[]; onMyTemplates: (t: QTemplate[]) => void; // the owner's own saved item wording
+  onNavigate?: (page: string) => void; // used to open the tax-invoice form filled from an accepted quote
 }
 const fmt = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const STATUS: Record<QuoteStatus, { ar: string; cls: string }> = {
@@ -85,7 +87,7 @@ const emptyForm = (cols: string[], tradeKey?: string) => {
   };
 };
 
-export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, columns, logoUrl, officeName, officePhone, officeEmail, officeAddress, officeVatNumber, taxRate, tradeKey, onTradeKey, myTemplates, onMyTemplates }) => {
+export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, columns, logoUrl, officeName, officePhone, officeEmail, officeAddress, officeVatNumber, taxRate, tradeKey, onTradeKey, myTemplates, onMyTemplates, onNavigate }) => {
   const ar = lang === "ar";
   const cols = columns.length ? columns : ["البيان"];
   const [q, setQ] = useState("");
@@ -282,6 +284,18 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
   // quote's total as its budget), which is where payments/invoicing against
   // it get tracked from then on - mirroring the accept -> payment -> invoice
   // flow used for retail quotes elsewhere in the app.
+  // Accepted quote -> tax invoice: the invoice form opens already filled (customer, every item, discount),
+  // the owner only picks how the customer pays and presses "issue". The quote then shows the invoice number.
+  const toInvoice = (x: Quote) => {
+    if (!onNavigate) return;
+    if (x.convertedInvoiceNo && !window.confirm(ar ? `العرض ده اتعمله فاتورة قبل كده (${x.convertedInvoiceNo}). تعمل فاتورة تانية؟` : `Already invoiced (${x.convertedInvoiceNo}). Make another?`)) return;
+    try { sessionStorage.setItem(QUOTE_TO_INVOICE_KEY, JSON.stringify(prefillFromQuote(x, cols, descCol))); } catch { /* ignore */ }
+    onNavigate("credit_invoices");
+  };
+  const accept = (x: Quote) => {
+    patch(x.id, { status: "accepted" });
+    if (onNavigate && window.confirm(ar ? "تم قبول العرض ✓\nتحوّله لفاتورة ضريبية دلوقتي؟" : "Accepted ✓\nTurn it into a tax invoice now?")) toInvoice({ ...x, status: "accepted" });
+  };
   const convertToProject = (x: Quote) => {
     if (x.convertedProjectId) return;
     const total = quoteTotal(x, taxRate);
@@ -380,13 +394,19 @@ export const QuotesView: React.FC<Props> = ({ data, onChange, currency, lang, co
                       <button type="button" disabled={pdfBusyId === x.id} onClick={() => downloadQuotePdf(x)} className="px-3 py-2 rounded-xl text-[11px] font-black border border-slate-200 bg-white text-slate-700 cursor-pointer flex items-center gap-1 disabled:opacity-50"><FileDown size={12} />{pdfBusyId === x.id ? (ar ? "جاري الإنشاء…" : "Generating…") : (ar ? "تحميل PDF" : "Download PDF")}</button>
                       <button type="button" disabled={pdfBusyId === x.id} onClick={() => sendWhatsapp(x)} className="px-3 py-2 rounded-xl text-[11px] font-black bg-emerald-600 text-white cursor-pointer flex items-center gap-1 disabled:opacity-50"><MessageCircle size={12} />{ar ? "إرسال واتساب" : "WhatsApp"}</button>
                       {x.status !== "accepted" && !x.convertedProjectId && (
-                        <button type="button" onClick={() => patch(x.id, { status: "accepted" })} className="px-3 py-2 rounded-xl text-[11px] font-black bg-amber-500 text-white cursor-pointer flex items-center gap-1"><Check size={12} />{ar ? "العميل وافق ✓ قبول العرض" : "Customer approved ✓ Accept"}</button>
+                        <button type="button" onClick={() => accept(x)} className="px-3 py-2 rounded-xl text-[11px] font-black bg-amber-500 text-white cursor-pointer flex items-center gap-1"><Check size={12} />{ar ? "العميل وافق ✓ قبول العرض" : "Customer approved ✓ Accept"}</button>
                       )}
                       {x.status === "accepted" && !x.convertedProjectId && (
                         <button type="button" onClick={() => convertToProject(x)} className="px-3 py-2 rounded-xl text-[11px] font-black bg-teal-700 text-white cursor-pointer flex items-center gap-1"><Briefcase size={12} />{ar ? "تحويل لمشروع" : "Convert to project"}</button>
                       )}
                       {x.convertedProjectId && (
                         <span className="px-3 py-2 rounded-xl text-[11px] font-black bg-teal-50 text-teal-700 border border-teal-200 flex items-center gap-1"><Check size={12} />{ar ? "تم تحويله لمشروع" : "Converted to project"}</span>
+                      )}
+                      {x.status === "accepted" && onNavigate && !x.convertedInvoiceNo && (
+                        <button type="button" onClick={() => toInvoice(x)} data-quote-to-invoice className="px-3 py-2 rounded-xl text-[11px] font-black bg-indigo-600 text-white cursor-pointer flex items-center gap-1"><Receipt size={12} />{ar ? "تحويل لفاتورة ضريبية" : "Make tax invoice"}</button>
+                      )}
+                      {x.convertedInvoiceNo && (
+                        <button type="button" onClick={() => toInvoice(x)} title={ar ? "فاتورة تانية من نفس العرض" : "Another invoice"} className="px-3 py-2 rounded-xl text-[11px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 cursor-pointer flex items-center gap-1"><Check size={12} />{ar ? `فاتورة ${x.convertedInvoiceNo}` : `Invoice ${x.convertedInvoiceNo}`}</button>
                       )}
                       <button type="button" onClick={() => del(x.id)} className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 cursor-pointer"><Trash2 size={14} /></button>
                     </div>

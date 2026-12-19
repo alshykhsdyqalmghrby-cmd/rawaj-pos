@@ -3855,7 +3855,7 @@ export default function App() {
           )}
 
           {activePage === "quotes" && (
-            <QuotesView data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} columns={settings.quoteColumns && settings.quoteColumns.length ? settings.quoteColumns : ["البيان", "الطول (م)", "العرض (م)", "ملاحظات"]} logoUrl={settings.logoUrl} officeName={settings.storeName || ""} officePhone={activeAccount?.phone} officeEmail={activeAccount?.email} officeAddress={settings.address} officeVatNumber={settings.vatNum} taxRate={settings.taxRate} tradeKey={settings.quoteTrade || defaultTradeKey(settings.storeType, settings.storeName)} onTradeKey={(k) => setSettings((p) => ({ ...p, quoteTrade: k }))} myTemplates={settings.quoteMyTemplates || []} onMyTemplates={(t) => setSettings((p) => ({ ...p, quoteMyTemplates: t }))} />
+            <QuotesView data={biz} onChange={setBiz} currency={settings.currency} lang={currentLang} columns={settings.quoteColumns && settings.quoteColumns.length ? settings.quoteColumns : ["البيان", "الطول (م)", "العرض (م)", "ملاحظات"]} logoUrl={settings.logoUrl} officeName={settings.storeName || ""} officePhone={activeAccount?.phone} officeEmail={activeAccount?.email} officeAddress={settings.address} officeVatNumber={settings.vatNum} taxRate={settings.taxRate} tradeKey={settings.quoteTrade || defaultTradeKey(settings.storeType, settings.storeName)} onTradeKey={(k) => setSettings((p) => ({ ...p, quoteTrade: k }))} myTemplates={settings.quoteMyTemplates || []} onMyTemplates={(t) => setSettings((p) => ({ ...p, quoteMyTemplates: t }))} onNavigate={(p) => setActivePage(p)} />
           )}
           {(activePage === "recipes" || activePage === "production") && (
             <FactoryView page={activePage as any} data={biz} onChange={setBiz} products={products} onProducts={setProducts} currency={settings.currency} lang={currentLang} onNavigate={(p) => setActivePage(p)} />
@@ -3919,6 +3919,8 @@ export default function App() {
               logoUrl={settings.logoUrl}
               lang={currentLang}
               settings={settings}
+              onSettings={(patch) => setSettings((p) => ({ ...p, ...patch }))}
+              onQuoteInvoiced={(quoteId, invoiceNo) => setBiz((b) => ({ ...b, quotes: b.quotes.map((q) => (q.id === quoteId ? { ...q, status: "accepted", convertedInvoiceNo: invoiceNo } : q)) }))}
             />
           )}
 

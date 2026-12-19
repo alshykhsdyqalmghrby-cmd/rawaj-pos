@@ -34,6 +34,8 @@ export interface Quote {
   // (and its billing/payments, tracked on the project itself). Keeps the quote
   // list from offering the conversion action twice on the same quote.
   convertedProjectId?: number;
+  // Set once a tax invoice was issued from this accepted quote (its number), so it isn't invoiced twice by mistake.
+  convertedInvoiceNo?: string;
 }
 
 export interface BizData { cases: LegalCase[]; sessions: LegalSession[]; recipes: Recipe[]; prodOrders: ProdOrder[]; accounts: Account[]; journal: JournalEntry[]; projects: Project[]; milestones: Milestone[]; patients: Patient[]; appointments: Appointment[]; quotes: Quote[] }
