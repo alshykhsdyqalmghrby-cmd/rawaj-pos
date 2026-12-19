@@ -6,10 +6,11 @@ import { safeStorage } from "./storage";
  */
 // The one shared online server (Render). Every device - Windows app, phones, the website -
 // logs in and syncs here, so a store opened on any device shows the same data.
-// Set VITE_CLOUD_BACKEND when building the Windows/phone apps (e.g. the Cloudflare address).
-// The old Render address stays as a fallback: after the move it only relays to the new server.
+// The server the Windows and phone apps talk to: Cloudflare (VITE_CLOUD_BACKEND can override it at build time).
+// The old Render address stays as a fallback only.
 const LEGACY_BACKEND = "https://rawaj-pos.onrender.com";
-export const CLOUD_BACKEND: string = ((import.meta as any).env?.VITE_CLOUD_BACKEND || LEGACY_BACKEND).replace(/\/+$/, "");
+const DEFAULT_BACKEND = "https://rawaj-pos.alshykhsdyqalmghrby.workers.dev";
+export const CLOUD_BACKEND: string = ((import.meta as any).env?.VITE_CLOUD_BACKEND || DEFAULT_BACKEND).replace(/\/+$/, "");
 const BACKENDS = CLOUD_BACKEND === LEGACY_BACKEND ? [CLOUD_BACKEND] : [CLOUD_BACKEND, LEGACY_BACKEND];
 const OLD_BACKENDS = ["a7ua22fp53cmur4aqmqyr4"]; // retired AI Studio preview servers
 
